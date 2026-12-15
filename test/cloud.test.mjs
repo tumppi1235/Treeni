@@ -128,6 +128,7 @@ test('daily page reads owner information without refresh or any external calls',
  const context=vm.createContext({document:{getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},location:{search:'?aamu=1'},fetch:async(url)=>{assert.match(url,/op=daily$/);return Response.json(brief)},setInterval(){},setTimeout(){}});
  vm.runInContext(bundle,context);await new Promise(r=>setImmediate(r));
  assert.match(element('view').innerHTML,/Vuosi sitten/);
+ assert.match(element('view').innerHTML,/Kirjattu 1 harjoitus · 30 min/);
  assert.equal((await b.call('subscribe',{endpoint:'https://example.net/'},{},runtime)).status,400);
 });
 test('calendar check reads only, contains no raw service response or credentials',async()=>{
@@ -179,4 +180,33 @@ test('morning job rejects bad tickets and replays, saves Garmin, never sends sec
  assert.equal((await run({ticket},{...runtime,GARMIN_API_KEY:'test'})).status,204);
  assert.ok(saved);
  assert.equal((await run({ticket})).status,403);
+});
+test('notification phase keeps diary contents and job credentials off the push service',async()=>{
+ const doc=privateImport(fixture()),url='https://fcm.googleapis.com/fcm/send/abc';
+ doc.records.morningDevices=[url];
+ const ticket='a'.repeat(64),requests=[];
+ const result=await morning(new Request('https://example.test/api/morning',{method:'POST',
+  headers:{'content-type':'application/json'},body:JSON.stringify({ticket})}),runtime,async(target,o)=>{
+   requests.push(target);
+   if(target===url){
+    assert.equal(o.body,undefined);
+    assert.ok(!o.headers['x-treeni-key']);
+    return new Response(null,{status:201});
+   }
+   if(target.endsWith('_claim'))return Response.json({document:doc,phase:'notify',revision:4});
+   assert.equal(JSON.parse(o.body).payload.records.morningNotification.accepted,1);
+   return Response.json(true);
+  });
+ assert.equal(result.status,204);assert.equal(requests.length,3);
+ assert.equal(requests[1],url);
+ assert.ok(!JSON.stringify(diary(doc,runtime).view()).includes(url));
+});
+test('an upstream Garmin failure is recorded without deleting earlier workouts or exposing tokens',async()=>{
+ const doc=privateImport(fixture());
+ doc.records.activities={g1:{id:'g1',date:'2026-12-01',minutes:30,sport:'running'}};
+ const app=diary(doc,{GARMIN_API_KEY:'fake-garmin'},async()=>new Response('fake-garmin',{status:401}));
+ await assert.rejects(app.refresh(),/401/);
+ const view=app.view();
+ assert.equal(view.activities.length,1);assert.match(view.syncError,/401/);
+ assert.ok(!JSON.stringify(view).includes('fake-garmin'));
 });

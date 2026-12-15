@@ -15,6 +15,8 @@ create table if not exists treeni_internal.jobs (
  ticket_hash text unique not null, issued timestamptz not null default now(), claim_revision bigint,
  finished timestamptz, request_id bigint, primary key(day,phase)
 );
+alter table treeni_internal.config enable row level security;
+alter table treeni_internal.jobs enable row level security;
 revoke all on all tables in schema treeni_internal from public, anon, authenticated;
 
 create or replace function treeni_internal.authorized() returns boolean language sql stable

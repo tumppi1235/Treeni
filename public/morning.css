@@ -1,4 +1,8 @@
 /* Private daily briefing */
+@media(max-width:620px){
+ .primary-tools:has([data-action="morning"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .primary-tools [data-action="morning"]{grid-column:1/-1}
+}
 .am-view{max-width:740px;margin:0 auto 2rem;display:grid;gap:16px;line-height:1.55}
 .am-view :is(h1,h2,p){margin:0 0 .7em;overflow-wrap:anywhere}
 .am-view :is(a,a:visited){font-weight:680;color:var(--green);text-decoration:underline;text-underline-offset:4px}
