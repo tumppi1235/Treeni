@@ -1080,4 +1080,21 @@ dialog::backdrop{background:#02070bc9;backdrop-filter:blur(9px)}
 }
 @media(max-width:800px){.effect-strip button.effect-line{min-height:41px}}
 
+.program-tools,.movement-links{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.program-tools{margin-bottom:18px}
+.program-tools .switcher{width:auto;margin:0}
+.program-tools+.program-grid,.program-tools+.controls{margin-top:0}
+.movement-links{margin-top:10px;font-size:12px;color:var(--muted)}
+.movement-link{display:inline-flex;align-items:center;gap:6px;min-height:34px;color:var(--green);text-decoration:none}
+.movement-link:hover{color:var(--ink);text-decoration:underline}
+.program-tools .movement-link{background:#91d7ca14;border:1px solid #9bdac840;border-radius:11px;padding:8px 13px;font-size:13px;min-height:44px}
+.program-tools .movement-link:hover{background:#295753}
+@media(max-width:520px){
+ .program-tools{gap:8px}
+ .program-tools .switcher{flex:auto}
+ .program-tools .movement-link{font-size:12px;padding:8px}
+ .program-tools .movement-link svg:first-child{display:none}
+ .movement-link{min-height:40px}
+}
+
 .gate .top{display:none}.gate main.wrap{display:grid;min-height:100svh;place-items:center;padding:24px 16px}.gate #view{width:min(100%,440px);display:block}.cloud-welcome{background:#fff;box-shadow:0 12px 48px #173a3020;border-radius:22px;overflow:hidden;text-align:left}.cloud-art{background:#e5f4ed}.cloud-art svg{display:block;width:100%}.cloud-welcome form{display:grid;gap:15px;padding:clamp(22px,6vw,36px)}.cloud-welcome h1{font-size:clamp(23px,6vw,29px);letter-spacing:-.7px;line-height:1.13;margin:0;color:#103f36}.cloud-welcome p{margin:0;line-height:1.5;color:#456056}.cloud-welcome input{font-size:16px;min-height:46px;max-width:100%;margin-top:5px}.cloud-welcome label{min-width:0}.cloud-welcome button{min-height:46px;justify-content:center}#gateMessage:empty{display:none}#gateMessage{color:#a6361f}

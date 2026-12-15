@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a141b">
+<meta name="color-scheme" content="dark">
+<title>Liikepankki · Treeni</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 36'%3E%3Cpath fill='%2353e1b5' d='M1 31 16 4l7 13 5-9 13 23H30l-5-8-4 8-5-10-5 10Z'/%3E%3Ccircle cx='30' cy='5' r='4' fill='%23ff7848'/%3E%3C/svg%3E">
+<style>@font-face{font-family:Inter;src:url(/reitti/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{--base:#0a131b;--panel:#111f2a;--edge:#283a46;--text:#f2f7fa;--muted:#a0b3c2;--mint:#68eabe;--deep:#0f362f;--orange:#ffa575}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:var(--base);font:15px/1.48 Inter,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input{color:inherit;font:inherit;cursor:pointer;border:none;background:none;min-width:0}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;transition:background .12s,color .12s;padding:0}
+button:hover{background:#ffffff0b;color:white}
+button:focus-visible,input:focus-visible,canvas:focus-visible,a:focus-visible{outline:2px solid var(--orange);outline-offset:-2px}
+i,svg{display:block;flex:none}i{font-style:normal}a{color:var(--mint)}
+h1,h2,h3,p{margin:0}h1{font-size:19px;font-weight:620;letter-spacing:-.03em}
+h2{font-size:clamp(23px,2.2vw,33px);font-weight:690;line-height:1.13;letter-spacing:-.035em;text-wrap:balance}
+h3{font-size:19px;letter-spacing:-.02em;font-weight:650}
+.wrap{width:min(1360px,93%);margin:auto}
+header{border-bottom:1px solid var(--edge)}
+.top,.brand,nav,.titlebar,.arrows,.camera,.playback,.speed,.sectionHeading,form{display:flex;align-items:center}
+.top{height:74px;gap:20px}
+.brand{font-size:26px;font-weight:760;letter-spacing:-.055em;gap:9px}
+.brand svg{color:var(--mint)}
+.divider{height:25px;border-left:1px solid #365160}
+.search{margin-left:auto;background:#12212c;border:1px solid var(--edge);color:var(--muted);justify-content:flex-start;border-radius:12px;width:232px;padding:9px 13px;font-size:14px;font-weight:490}
+kbd{margin-left:auto;border:1px solid #42505e;border-radius:4px;padding:0 6px;font:12px/18px monospace}
+nav{gap:7px;overflow-x:auto;margin:20px 0;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{white-space:nowrap;flex-shrink:0;padding:10px clamp(12px,1.3vw,20px);color:var(--muted);font-size:15px;border-radius:24px}
+nav button[aria-current]{background:var(--mint);color:#08241e}
+nav small{font-size:12px;opacity:.76;font-weight:580}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,29vw,396px);gap:22px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:22px;overflow:hidden}
+article{min-width:0}
+#player{background:linear-gradient(145deg,#172e3b 0%,#101e29 80%);display:flex;flex-direction:column}
+.titlebar,.sectionHeading{justify-content:space-between;gap:14px}
+.titlebar{padding:23px 26px 8px;align-items:flex-start}
+.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:690;color:var(--mint);margin-bottom:6px}
+.arrows{gap:8px}
+.arrows button,#expand,form button{height:40px;width:40px;border-radius:50%;border:1px solid #ffffff26}
+#scene{position:relative;isolation:isolate;display:flex;align-items:center;padding:8px 26px 0;flex-wrap:wrap;align-content:flex-start;background:radial-gradient(ellipse at 50% 62%,#21515c99,transparent 71%);overflow:hidden}
+#world{height:clamp(290px,44vh,540px);width:100%;margin-bottom:36px;cursor:grab;position:relative;touch-action:none;user-select:none;outline-offset:-3px}
+#world:active{cursor:grabbing}
+canvas{display:block}#world canvas{position:absolute;width:100%;height:100%;inset:0}
+#world #ground{inset:-10% -15% -12%;width:130%;height:122%;pointer-events:none;mask-image:linear-gradient(transparent,#000 38%,#000 85%,transparent)}
+#expand{margin-left:auto;width:36px;height:36px;border:0;color:#cad6df}
+.camera,.speed{font-size:13px;border-radius:10px;background:#08162190;padding:3px;color:#b1c6d5;gap:2px;z-index:1}
+.camera button,.speed button{border-radius:8px;padding:6px 12px;gap:5px}
+.camera button[aria-pressed=true],.speed button[aria-pressed=true]{background:#2b4856;color:#edfaff}
+#phase{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center;max-width:100%;font-size:16px;font-weight:620;letter-spacing:.005em;pointer-events:none}
+#phase span{color:var(--mint);font-size:13px;font-weight:680;letter-spacing:.08em;margin-right:10px}
+.playback{gap:20px;padding:8px 26px 16px}
+#play{background:var(--mint);color:#0a2b26;flex:none;width:46px;height:46px;border-radius:50%}
+#play:hover{background:#a3ffdf}
+.timeline{position:relative;flex:1}
+#seek{display:block;position:relative;appearance:none;width:100%;margin:0;height:36px;z-index:1;--pc:0%;background:linear-gradient(to right,var(--mint) var(--pc),#ffffff36 var(--pc)) center/100% 5px no-repeat;cursor:ew-resize}
+#seek::-webkit-slider-thumb{appearance:none;background:#fff;height:14px;width:14px;box-shadow:0 0 0 4px #68eabe33;border-radius:50%}
+#seek::-moz-range-thumb{background:#fff;height:14px;width:14px;border:0;border-radius:50%}
+#ticks{position:absolute;inset:0;pointer-events:none}#ticks i{position:absolute;top:13px;width:2px;height:10px;background:#dee7eb7a}
+#phases{border-top:1px solid var(--edge);display:flex;background:#0a151f4f}
+#phases button{flex:1;gap:9px;color:var(--muted);padding:16px 8px;font-size:14px;line-height:1.3;overflow-wrap:anywhere;border-top:2px solid transparent}
+#phases button[aria-current]{color:var(--mint);background:#67eabd0a;border-color:var(--mint)}
+#phases b{font-size:12px;font-weight:530;opacity:.83}
+.technique{margin:23px 6px 0}
+#dose{font-size:15px;line-height:1.35;color:var(--orange);font-weight:640;text-align:right}
+ol{list-style:none;padding:0;margin:13px 0 0}
+li{display:flex;gap:12px;align-items:baseline;color:#d4dfe6;margin-top:8px;font-size:15px}
+li span{width:24px;flex-shrink:0;text-align:center;color:var(--mint);background:#143331;border-radius:50%;line-height:24px;font-size:12px;font-weight:600}
+aside{align-self:start;display:flex;flex-direction:column}
+aside .sectionHeading{padding:20px 22px 14px}
+#count{font-size:13px;color:var(--muted)}
+#list{margin:0 8px 0 10px;padding:0 5px 0 0;overflow-y:auto;max-height:clamp(390px,58vh,655px);scrollbar-width:thin;scrollbar-color:#36515e transparent;overscroll-behavior:contain}
+#list button,#matches button{width:100%;justify-content:flex-start;text-align:left;border-radius:13px;gap:14px;line-height:1.3;padding:10px;margin-bottom:3px;border:1px solid transparent}
+#list button[aria-current]{background:#153b39;border-color:#33715e;color:var(--mint)}
+#list button[aria-current]:after{content:'';margin-left:auto;flex:none;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:9px solid var(--mint);margin-right:5px}
+#list canvas{flex:none;width:61px;height:58px;background:linear-gradient(135deg,#213745,#1a2c39);border-radius:9px}
+#list small,#matches small{display:block;color:var(--muted);font-size:12px;margin-top:5px;font-weight:500}
+#guide{border-top:1px solid var(--edge);padding:18px 22px 20px;margin-top:12px;font-size:14px;line-height:1.58;color:#bbcbd6}
+#guide strong{color:var(--text);font-weight:610;display:block;margin-bottom:6px}
+#guide a{display:inline-block;margin-top:8px;text-underline-offset:3px}
+footer{font-size:13px;color:var(--muted);margin:26px 0;padding-top:18px;border-top:1px solid var(--edge)}
+dialog{background:var(--panel);color:inherit;border:1px solid #375262;border-radius:18px;padding:12px;width:min(94vw,540px);margin:9vh auto;box-shadow:0 24px 80px #0006}
+dialog::backdrop{background:#050a10b8;backdrop-filter:blur(4px)}
+form{gap:12px;padding:4px 8px 14px;border-bottom:1px solid var(--edge)}
+#query{flex:1;cursor:text;font-size:16px;outline:none}
+#matches{height:52dvh;overflow-y:auto;margin-top:8px}
+#matches button{padding:12px 14px}#matches p{padding:18px;color:var(--muted)}
+body.big{overflow:hidden}body.big #player{position:fixed;inset:0;z-index:10;border-radius:0;height:100dvh;overflow:auto}
+body.big #scene{flex:1;min-height:180px}
+body.big #world{height:calc(100% - 78px)}
+@media(max-width:1060px){nav{gap:1px}nav button{padding:9px 11px;font-size:14px}.layout{gap:14px}.wrap{width:95%}.playback{gap:14px}.speed button{padding:7px 10px}#phases b{display:none}}
+@media(max-width:830px){
+ .wrap{width:min(96%,720px)}.layout{grid-template-columns:100%;gap:21px}.top{height:62px;padding:0 8px;gap:14px}.brand{font-size:22px}.brand svg{width:32px}
+ .search{width:auto}kbd{display:none}nav{margin:13px 0;gap:6px}nav button{padding:9px 14px;background:#12212c}
+ #list{max-height:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0}#list button{gap:10px}
+ #world{height:clamp(260px,41dvh,390px)}.titlebar{padding:17px 19px 6px}#scene{padding:7px 18px 0}.playback{padding:5px 18px 12px}
+ #guide{margin-top:8px}.technique{margin:17px 8px 0}
+}
+@media(max-width:590px){
+ .wrap{width:calc(100% - 24px)}.top{padding:0 3px}.search{padding:9px}.search span{display:none}h1{font-size:17px}
+ .card{border-radius:17px}.titlebar{padding:16px 14px 6px;gap:8px}h2{font-size:22px}h3{font-size:17px}.eyebrow{font-size:10px;margin-bottom:4px}
+ .arrows{gap:5px}.arrows button{height:34px;width:34px}
+ #scene{padding:5px 10px 0}.camera,.speed{font-size:12px;padding:2px;gap:0}.camera button,.speed button{padding:8px 9px}
+ #world{height:clamp(224px,34dvh,330px)}#phase{font-size:14px}#phase span{font-size:11px}
+ #play{width:40px;height:40px}.playback{gap:12px;padding:3px 13px 12px}#phases button{font-size:12px;padding:11px 4px;hyphens:auto}#phases:has(button:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#phases:has(button:nth-child(4)) button:last-child:nth-child(odd){grid-column:span 2}
+ li,#dose{font-size:14px}li{gap:9px}#list{grid-template-columns:100%}#list button{padding:7px 10px}#list canvas{width:58px;height:55px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ body.big .titlebar{padding:6px 16px}.big .eyebrow,body.big #phases{display:none}
+ body.big #world{height:calc(100% - 28px);margin:0}body.big #phase{bottom:2px}
+ body.big .camera,body.big #expand{position:absolute;top:4px;z-index:2}body.big #expand{right:12px}
+ body.big .playback{padding:3px 15px 7px}
+}</style>
+</head>
+<body>
+<header><div class="wrap top">
+ <div class="brand"><svg viewBox="0 0 48 36" width="38" height="32" aria-hidden="true"><path fill="currentColor" d="M0 32 17 2l8.4 15-5 8.6-3.5-6.4L9.5 32Z"/><path fill="currentColor" d="m19.4 32 13-22.8L46 32H35.9l-3.6-6.7-3.6 6.7Z"/><circle fill="#ff8758" cx="30" cy="5" r="4.3"/></svg>Treeni</div>
+ <span class="divider"></span><h1>Liikepankki</h1>
+ <button class="search" id="searchButton" aria-label="Hae liikettä" aria-haspopup="dialog"><i data-icon="search"></i><span>Hae liikettä</span><kbd>/</kbd></button>
+</div></header>
+<main class="wrap">
+ <nav id="categories" aria-label="Harjoitusosiot"></nav>
+ <div class="layout">
+  <article>
+   <div class="card" id="player">
+    <div class="titlebar">
+     <div><div class="eyebrow" id="category"></div><h2 id="name"></h2></div>
+     <div class="arrows"><button id="prev" title="Edellinen liike" aria-label="Edellinen liike"><i data-icon="prev"></i></button><button id="next" title="Seuraava liike" aria-label="Seuraava liike"><i data-icon="next"></i></button></div>
+    </div>
+    <div id="scene">
+     <div class="camera" aria-label="Kuvakulma" role="group">
+      <button id="reset" title="Palauta kuvakulma" aria-label="Palauta kuvakulma"><i data-icon="rotate"></i>3D</button>
+      <button id="side">Sivulta</button><button id="front">Edestä</button><button id="above">Ylhäältä</button>
+     </div>
+     <button id="expand" aria-label="Suurenna näkymä" title="Suurenna näkymä"><i data-icon="expand"></i></button>
+     <div id="world" title="Kierrä mallia vetämällä tai nuolinäppäimillä"><canvas id="ground" aria-hidden="true"></canvas><canvas id="model" tabindex="0" role="img" aria-label="Liikemalli. Kierrä vetämällä tai nuolinäppäimillä."></canvas></div>
+     <div id="phase" aria-hidden="true"></div>
+    </div>
+    <div class="playback">
+     <button id="play" aria-label="Toista"></button>
+     <div class="timeline"><div id="ticks"></div><input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Siirry liikkeessä"></div>
+     <div class="speed" role="group" aria-label="Toistonopeus">
+      <button data-speed=".25">¼×</button><button data-speed=".5">½×</button><button data-speed="1" aria-pressed="true">1×</button>
+     </div>
+    </div>
+    <div id="phases" aria-label="Pysäytä liikkeen vaiheeseen" role="group"></div>
+   </div>
+   <section class="technique">
+    <div class="sectionHeading"><h3>Suoritusohje</h3><span id="dose"></span></div>
+    <ol id="tips"></ol>
+   </section>
+  </article>
+  <aside class="card">
+   <div class="sectionHeading"><h3 id="listTitle"></h3><span id="count"></span></div>
+   <div id="list" aria-label="Valitse liike"></div>
+   <div id="guide"></div>
+  </aside>
+ </div>
+ <footer>Kierrä mallia vetämällä. Pysäytä liike napauttamalla vaiheen nimeä. Mallien ajoitus havainnollistaa liikerataa. Noudata harjoitusohjelman toistoja ja pitoaikoja. Tee toispuoliset liikkeet myös toiselle puolelle.</footer>
+</main>
+<dialog id="find" aria-label="Liikehaku">
+ <form method="dialog"><i data-icon="search"></i><input id="query" type="search" placeholder="Hae kaikista liikkeistä" aria-label="Hakusana" autocomplete="off"><button type="button" id="close" aria-label="Sulje haku"><i data-icon="close"></i></button></form>
+ <div id="matches"></div>
+</dialog>
+<script src="/liikkeet.js?v=d55f0a42a0"></script>
+</body></html>
