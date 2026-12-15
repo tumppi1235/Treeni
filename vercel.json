@@ -26,11 +26,5 @@
         }
       ]
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/morning",
-      "schedule": "0 4 * * *"
-    }
   ]
 }

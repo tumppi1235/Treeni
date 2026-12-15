@@ -19,9 +19,8 @@ Finnish single-owner training diary for a personal 25-week ultra programme. The 
 | `GARMIN_API_KEY` | Optional. Garmin Connect personal API key for sync. |
 | `INTERVALS_API_KEY` | Optional. Calendar exports and watch transfers through Intervals.icu. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional. API usage is billed separately. Enable automatic coaching in the app after importing. |
-| `SUPABASE_SECRET_KEY` | Optional. Server-only secret key for unattended jobs, bypasses RLS. Only needed for the scheduled refresh or protected summary. |
-| `CRON_SECRET` | Optional. Random secret of at least 32 characters for automated morning refresh. |
-| `BRIEF_SECRET` | Optional. Separate random secret of at least 32 characters for a read-only summary integration. |
+| `TREENI_JOB_KEY` | 32 random bytes encoded as hex. Production secret for the morning job. Only its SHA-256 digest goes in SQL. |
+| `VAPID_PRIVATE_KEY` | P-256 private scalar encoded in base64url. Required for opt-in phone notifications. |
 
 Redeploy after changing variables. Do not put keys in source code, environment files committed to Git, chat messages or URL parameters. Leave optional integrations unset until needed. Only give the server secret to a trusted production deployment.
 
@@ -39,7 +38,11 @@ The export is written to the original app's `data` directory. The private file i
 
 Opening the app refreshes Garmin when the last sync is at least 15 minutes old. It checks again every 15 minutes while visible. Use **Päivitä** for a manual refresh. Writes take a temporary database lease to keep calendar and AI work from running twice on overlapping requests.
 
-The optional morning job runs on the production deployment during the 04 UTC hour and stays idle without both service and cron secrets. This prepares data for the Finnish morning. Vercel Hobby scheduling has an hour of precision. The endpoint `GET /api/treeni?op=brief` returns the saved summary only with `Authorization: Bearer <BRIEF_SECRET>` and the configured server key. A trusted delivery integration is still needed for a phone notification. Keep using any existing local reminder until that is connected.
+Open **Aamukooste** or `/?aamu=1` for the owner-only daily brief. Reading this page makes no model calls. The calendar connection check in **Asetukset** is read-only. Activating coaching from the same page starts paid API calls. Disable the local coach when switching to cloud coaching to avoid duplicate charges.
+
+After deploying, run [supabase/morning.sql](supabase/morning.sql) as the database administrator. Check the production URL and substitute only the SHA-256 hex digest of the UTF-8 job key. Supabase Cron uses Helsinki time with a daylight-saving guard. At 07:45 it updates Garmin and, when enabled, the coach. At 08:00 it sends a content-free push to subscribed devices. A second attempt seven minutes later handles missed jobs. The server must present both a short-lived single-use ticket and its production secret to claim the diary. This path does not need a Supabase admin key. To verify refresh without sending a notification run `select treeni_internal.dispatch(true)` and check for a completed test job in `treeni_internal.jobs`.
+
+On iPhone add the site to the Home Screen, launch it there, sign in and choose **Asetukset → Aamukooste → Ota ilmoitukset käyttöön**. Each device receives one confirmation push. Remove the subscription in Settings before giving up a device. Notification payloads contain no training data. The older bearer-protected integrations for brief and cron remain inactive unless separately configured.
 
 ## Development
 

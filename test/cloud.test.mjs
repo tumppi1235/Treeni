@@ -104,3 +104,79 @@ test('credential fields rejected even in a valid diary',()=>{
  const d=fixture();d.records.chat=[{content:'sk-'+'x'.repeat(48)}];
  assert.throws(()=>privateImport(d));
 });
+
+import {createECDH,createPublicKey,verify} from 'node:crypto';
+import {morning} from '../api/morning.js';
+import {diary} from '../lib/diary.mjs';
+import {endpoint,ping,pushKey,notifyDevices} from '../lib/push.mjs';
+const ec=createECDH('prime256v1');ec.generateKeys();
+const runtime={...env,TREENI_JOB_KEY:'x'.repeat(64),VAPID_PRIVATE_KEY:ec.getPrivateKey('base64url')};
+test('daily page reads owner information without refresh or any external calls',async()=>{
+ const b=backend();
+ assert.equal((await b.call('daily')).status,401);
+ assert.equal((await b.call('calendarCheck')).status,401);
+ await b.call('login',login);await b.call('import',fixture());
+ assert.equal((await b.call('daily')).data.periods,null);
+ const today=(await b.call('state')).data.today;
+ await b.call('activity',{date:today,name:'PK',sport:'Juoksu',minutes:30});
+ const before=b.row.revision;
+ const {data:brief}=await b.call('daily',undefined,{},runtime);
+ assert.equal(brief.garmin.status,'disabled');
+ assert.equal(b.row.revision,before);
+ const bundle=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const context=vm.createContext({document:{getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},location:{search:'?aamu=1'},fetch:async(url)=>{assert.match(url,/op=daily$/);return Response.json(brief)},setInterval(){},setTimeout(){}});
+ vm.runInContext(bundle,context);await new Promise(r=>setImmediate(r));
+ assert.match(element('view').innerHTML,/Vuosi sitten/);
+ assert.equal((await b.call('subscribe',{endpoint:'https://example.net/'},{},runtime)).status,400);
+});
+test('calendar check reads only, contains no raw service response or credentials',async()=>{
+ const doc=privateImport(fixture()),before=structuredClone(doc);
+ const service=diary(doc,{...env,INTERVALS_API_KEY:'fake'},async(url,o)=>{
+  assert.match(url,/^https:\/\/intervals\.icu\/api\/v1\/athlete\/0\/events\?oldest=/);
+  assert.equal(o.method,undefined);assert.equal(o.redirect,'error');
+  return Response.json([{name:'private calendar event'}]);
+ });
+ assert.deepEqual(await service.checkCalendar(),{events:1});
+ assert.deepEqual(doc,before);
+});
+test('only allow vetted push providers, sign a payload-free push and remove expired subscriptions',async()=>{
+ const url='https://web.push.apple.com/Q123';
+ for(const bad of ['https://localhost/a','http://web.push.apple.com/a','https://push.apple.com.example.org/x','https://fcm.googleapis.com:8001/x','https://abc@push.apple.com/a'])assert.equal(endpoint(bad),null);
+ const r=await ping(url,runtime,async(u,o)=>{
+  assert.equal(u,url);assert.equal(o.body,undefined);assert.equal(o.redirect,'error');
+  const [head,payload,sig]=o.headers.Authorization.slice(8).split(',')[0].split('.');
+  const from=b=>Buffer.from(b,'base64url');
+  assert.equal(JSON.parse(from(payload)).aud,new URL(u).origin);
+  const pub=from(pushKey(runtime));
+  const key=createPublicKey({format:'jwk',key:{kty:'EC',crv:'P-256',x:pub.subarray(1,33).toString('base64url'),y:pub.subarray(33).toString('base64url')}});
+  assert.ok(verify('sha256',Buffer.from(head+'.'+payload),{key,dsaEncoding:'ieee-p1363'},from(sig)));
+  return new Response(null,{status:201});
+ });
+ assert.equal(r,201);
+ const records={morningDevices:[url]};
+ await notifyDevices(records,runtime,async()=>new Response(null,{status:410}));
+ assert.equal(records.morningDevices.length,0);
+});
+test('morning job rejects bad tickets and replays, saves Garmin, never sends secrets to push provider',async()=>{
+ const ticket='a'.repeat(64),doc=privateImport(fixture());
+ let claims=0,saved=false;
+ const run=(body,conf=runtime)=>morning(new Request('https://example.test/api/morning',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),conf,async(url,o)=>{
+  if(url.startsWith('https://personal.connectapi.garmin.com/')){
+   assert.ok(!o.headers['x-treeni-key']);
+   if(o.method==='POST')return new Response('token');
+   return Response.json([{activityId:1,startTimeLocal:'2026-12-01T10:00:00',duration:1800}]);
+  }
+  assert.equal(o.headers['x-treeni-key'],runtime.TREENI_JOB_KEY);
+  const request=JSON.parse(o.body);
+  if(url.endsWith('_claim'))return Response.json(request.ticket===ticket&&claims++===0?{document:doc,phase:'prepare',revision:2}:null);
+  assert.equal(request.claimed,2);
+  assert.equal(request.payload.records.activities.g1.minutes,30);
+  assert.equal(request.payload.records.morningStatus.synced,true);
+  saved=true;return Response.json(true);
+ });
+ assert.equal((await run({})).status,401);
+ assert.equal((await run({ticket},{...runtime,GARMIN_API_KEY:'test'})).status,204);
+ assert.ok(saved);
+ assert.equal((await run({ticket})).status,403);
+});

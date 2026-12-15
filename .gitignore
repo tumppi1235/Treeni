@@ -25,4 +25,6 @@ club.json
 *.treeni
 *.treeni.json
 public/app.js
+public/treeni-192.png
+public/treeni-512.png
 .DS_Store

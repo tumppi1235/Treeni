@@ -3,8 +3,10 @@ import {privateImport} from '../lib/import.mjs';
 import {diary} from '../lib/diary.mjs';
 import {summary} from '../lib/summary.mjs';
 
-const readOnly=new Set(['state','brief','cron']);
+const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
 const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
+writes.add('subscribe');
+writes.add('unsubscribe');
 export async function handle(request,env=process.env,network=fetch){
  const h=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
  const send=(data,status=200)=>Response.json(data,{headers:h,status});
@@ -37,9 +39,13 @@ export async function handle(request,env=process.env,network=fetch){
    if(op==='state')return send({needsImport:true});
    fail(409,'Tuo ohjelmat ja päiväkirja ensin.');
   }
-  const app=diary(row.document,env);
+  const app=diary(row.document,env,network);
+  if(op==='calendarCheck'){
+   try{return send(await app.checkCalendar())}
+   catch(e){fail(502,e.name==='Error'?e.message:'Kalenterin luku ei onnistunut.')}
+  }
   if(op==='state')return send(app.view());
-  if(op==='brief')return send(summary(app.view()));
+  if(op==='brief'||op==='daily')return send(summary(app.view()));
   if((op==='refresh'||op==='cron')&&!env.GARMIN_API_KEY&&!row.document.records.trainerSettings?.enabled)return send({ok:true,updated:false});
   // Claim the revision before a Garmin refresh, AI call or calendar write.
   await store.lock(row);
