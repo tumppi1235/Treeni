@@ -1,0 +1,5 @@
+import fs from 'node:fs';
+const files=['workouts.js','training.js','effects.js','visuals.js','race.js','trainer-view.js','week-view.js','daily-guide.js','effects-view.js','training-map.js','session.js','app-client.js'];
+const src=files.map(name=>fs.readFileSync(new URL('../lib/'+name,import.meta.url),'utf8')
+  .replace(/^export \{[^}]+\};\s*$/mg,'').replace(/^import .* from .*;\s*$/mg,'')).join('\n');
+fs.writeFileSync(new URL('../public/app.js',import.meta.url),"'use strict';\n(() => {\n"+src+"\n})();\n");

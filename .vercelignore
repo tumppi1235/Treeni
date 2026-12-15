@@ -1,0 +1,11 @@
+data
+private
+.env*
+*.treeni
+*.sqlite*
+*.zip
+test
+supabase
+scripts/export.mjs
+README.md
+.git

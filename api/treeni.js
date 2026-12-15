@@ -1,0 +1,69 @@
+import {connection,Problem,fail} from '../lib/store.mjs';
+import {privateImport} from '../lib/import.mjs';
+import {diary} from '../lib/diary.mjs';
+import {summary} from '../lib/summary.mjs';
+
+const readOnly=new Set(['state','brief','cron']);
+const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
+export async function handle(request,env=process.env,network=fetch){
+ const h=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+ const send=(data,status=200)=>Response.json(data,{headers:h,status});
+ try{
+  const url=new URL(request.url),op=url.searchParams.get('op');
+  if(!readOnly.has(op)&&!writes.has(op))fail(404,'Tuntematon toiminto.');
+  if(request.method!==(readOnly.has(op)?'GET':'POST'))fail(405,'Virheellinen pyyntö.');
+  if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)fail(403,'Tarkista osoite.');
+  let b={};
+  if(request.method==='POST'){
+   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))fail(415,'Lähetä JSON-tiedot.');
+   const raw=await request.text();
+   if(Buffer.byteLength(raw)>(op==='import'?3500000:20000))fail(413,'Liian suuri pyyntö.');
+   try{b=JSON.parse(raw)}catch{fail(400,'Virheellinen JSON.')}
+   if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Virheellinen pyyntö.');
+  }
+  const store=connection(request,h,env,network);
+  if(op==='logout'){await store.logout();return send({ok:true})}
+  const row=await store.open(op,b);
+  if(op==='login')return send({ok:true});
+  if(op==='import'){
+   if(row.document!==null)fail(409,'Päiväkirja on jo tuotu. Aiemmat tiedot säilytettiin.');
+   let doc;try{doc=privateImport(b)}catch(e){fail(400,e.message)}
+   const s=diary(doc,env).view();
+   if(s.plans.length!==175)fail(400,'Ohjelman pituus ei täsmää.');
+   await store.save(row,doc);
+   return send({ok:true,activities:s.activities.length});
+  }
+  if(!row.document){
+   if(op==='state')return send({needsImport:true});
+   fail(409,'Tuo ohjelmat ja päiväkirja ensin.');
+  }
+  const app=diary(row.document,env);
+  if(op==='state')return send(app.view());
+  if(op==='brief')return send(summary(app.view()));
+  if((op==='refresh'||op==='cron')&&!env.GARMIN_API_KEY&&!row.document.records.trainerSettings?.enabled)return send({ok:true,updated:false});
+  // Claim the revision before a Garmin refresh, AI call or calendar write.
+  await store.lock(row);
+  let result,error;
+  try{
+   if(op==='refresh'||op==='cron'){
+    await app.refresh();
+    result={ok:true,updated:true};
+   }else result=await app.apply(op,b);
+   await app.finish();
+  }catch(e){error=e}
+  // Preserve partial calendar acknowledgements and coach failures, even on errors.
+  try{await store.save(row,row.document)}catch(e){
+   await store.unlock(row).catch(()=>{});
+   throw e;
+  }
+  if(error){
+   if(error.name!=='Error')throw error;
+   fail(400,error.message);
+  }
+  return send(result);
+ }catch(e){
+  if(e instanceof Problem)return send({error:e.message},e.status);
+  return send({error:'Pyyntö epäonnistui. Tarkista palvelun asetukset.'},500);
+ }
+}
+export default {fetch:request=>handle(request)};

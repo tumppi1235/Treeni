@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09131c">
+<title>Karhunkierros · NUTS 166 km · 3D</title>
+<meta name="description" content="Fly the NUTS Karhunkierros ultra course through Ruka and Oulanka, explore aid stations and scrub the elevation profile.">
+<link rel="icon" href="bear.svg">
+<link rel="preload" href="anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="relief.webp" as="image">
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+<main id="viewer" aria-label="NUTS Karhunkierros · Reittikartta">
+<div id="map" aria-label="Kierrä karttaa vetämällä, siirrä kahdella sormella ja lähennä nipistämällä tai vierittämällä." tabindex="0">
+<canvas id="ground"></canvas><div id="shade"></div>
+<canvas id="trail"></canvas><canvas id="spark"></canvas>
+<div id="tags"></div>
+</div>
+<header id="intro">
+<div class="brand"><img src="bear.svg" width="50" height="31" alt=""><b>NUTS</b><i></i><span>28.–29.5.2027</span></div>
+<h1>KARHUNKIERROS</h1>
+<div class="stats">
+<span><i data-icon="route"></i>168,7 <small>km</small></span><i></i>
+<span><i data-icon="peak"></i>2 436 <small>m+</small></span><i></i>
+<span><i data-icon="clock"></i>36 <small>h</small></span>
+</div>
+</header>
+<nav class="tools" aria-label="Kartan ohjaimet">
+<div class="switch glass"><button id="mode3" aria-pressed="true" title="Maastonäkymä">3D</button><button id="mode2" aria-pressed="false" title="Ylhäältä">2D</button></div>
+<button class="round glass" id="layers" aria-label="Karttatasot" title="Karttatasot" data-icon="layers" aria-expanded="false"></button>
+<button class="round glass" id="full" aria-label="Koko näyttö" title="Vaihda koko näytön tilaa" data-icon="full"></button>
+<button class="round glass" id="info" aria-label="Tietoja reitistä" title="Reittitiedot" data-icon="info"></button>
+</nav>
+<div class="edge">
+<button class="compass" id="north" title="Pohjoinen ylös" aria-label="Pohjoinen ylös"><svg viewBox="-35 -35 70 70"><circle r="28" fill="#09131c88" stroke="#ffffff55" stroke-width=".7"/><g id="rose"><circle r="24" fill="none" stroke="#fff9" stroke-width="3" stroke-dasharray=".8 5.483"/><path d="M0 -19L6 3L0 0L-6 3Z" fill="#ec9d68"/><path d="M0 19L6 3L0 0L-6 3Z" fill="#fff"/><text fill="white" x="0" y="-25" text-anchor="middle" font-weight="800" font-size="12" stroke="#0a141c" stroke-width="3" paint-order="stroke">N</text></g></svg></button>
+<div class="zoom glass"><button id="plus" data-icon="plus" aria-label="Lähennä" title="Lähennä"></button><button id="minus" data-icon="minus" aria-label="Loitonna" title="Loitonna"></button></div>
+<button class="round glass" id="fit" data-icon="target" aria-label="Koko reitti" title="Koko reitti"></button>
+</div>
+<div class="glass" id="options" hidden>
+<h2>Karttatasot</h2>
+<label>Paikannimet<input type="checkbox" id="names" checked></label>
+<label>Korkeuskäyrät<input type="checkbox" id="contour" checked></label>
+<label>Reittianimaatio<input type="checkbox" id="motion" checked></label>
+<label class="vertical">Häivytys <output id="fadeVal">82%</output><input type="range" min="0" max="100" value="82" id="fade" aria-label="Häivytys reitin ulkopuolella"></label>
+<label class="vertical">Maaston korkeus <output id="heightVal">8×</output><input type="range" min="1" max="18" value="8" id="exag" aria-label="Maaston korkeus"></label>
+<button id="summit"><i data-icon="peak"></i>Valtavaara</button>
+</div>
+<div id="legend"><span id="scale"></span><span id="hint">Kierrä vetämällä&nbsp; · &nbsp;Lähennä vierittämällä</span></div>
+<div id="followWrap" hidden><button class="glass" id="follow"><i data-icon="target"></i>Seuraa reittiä</button></div>
+<section id="dock" aria-label="Reitti ja korkeusprofiili" class="glass">
+<div class="toolbar">
+<button id="play" class="accent"><i data-icon="play"></i><span>Ylilento</span></button>
+<button id="speed" title="Vaihda nopeutta" aria-label="Nopeus">1×</button>
+<i class="divider"></i>
+<div class="readouts">
+<div><small>Matka</small><span><b id="km">0.0</b> km</span></div>
+<div><small>Korkeus</small><span><b id="alt">–</b> m</span></div>
+<div id="nextWrap"><small id="nextCaption">Huolto</small><span><b id="next">Konttainen</b><em id="remaining"></em></span></div>
+</div>
+<button id="stations"><i data-icon="flag"></i><span>Huollot</span><i data-icon="up"></i></button>
+</div>
+<div id="chart" role="slider" aria-label="Tutki korkeusprofiilia" aria-valuemin="0" aria-valuemax="168.7" tabindex="0" aria-valuenow="0">
+<canvas id="graph"></canvas><div id="cursor"><span></span></div><div id="tooltip" hidden></div></div>
+</section>
+<aside id="panel" class="glass" hidden aria-label="Huollot">
+<div class="panelHead"><div><p>166 KM &nbsp;/&nbsp; MENO JA PALUU</p><h2>Huollot</h2></div><button class="round" data-icon="close" id="dismiss" aria-label="Sulje huollot"></button></div>
+<div id="rows"></div>
+<p class="fine">Matkat ovat arvioita. Aikarajat lasketaan omasta lähdöstä ja ne koskevat huollosta lähtöä tai maaliin saapumista.</p>
+</aside>
+<dialog id="about" class="glass">
+<div class="panelHead"><div><p>RUKA &nbsp; / &nbsp; SUOMI</p><h2>Tietoja kartasta</h2></div><button id="closeAbout" data-icon="close" class="round" aria-label="Sulje"></button></div>
+<p>Vuoden 2027 NUTS Karhunkierroksen 166 km:n sarjan reitti on 168,7 km. Kääntöpaikka on Hautajärvellä. Paluu Rukalle kulkee samaa polkua. Nousua on 2 436 metriä ja aikaraja on 36 tuntia.</p>
+<p>Kierrä 3D-karttaa tai siirrä 2D-karttaa vetämällä. Lähennä ja siirrä kahdella sormella tai hiiren rullalla ja oikealla painikkeella. Siirry huoltoon napauttamalla. Vedä korkeusprofiilia tutkiaksesi meno- ja paluumatkaa.</p>
+<p>Reitti perustuu pelkistettyyn karttaan <a target="_blank" rel="noopener" href="https://www.outdooractive.com/en/route/trail-running/pohjois-pohjanmaa/nuts-karhunkierros-166-km/806660382/">NUTS Trail Running</a> ja etäisyydet on sovitettu <a target="_blank" rel="noopener" href="https://nutskarhunkierros.fi/fi/matkat/166km/">järjestäjän huoltopisteisiin</a>. Tarkista muutokset tapahtumaoppaasta. Kartta on tarkoitettu reittiin tutustumiseen.</p>
+<p>Korkeusprofiili perustuu tasoitettuun pintamalliin, joka sisältää kasvillisuuden. Korkeudet ovat arvioita ja 3D-kuvassa korostettuja. Molemmat käynnit <a target="_blank" rel="noopener" href="https://www.luontoon.fi/fi/kohteet/valtavaaran-ja-pyhavaaran-luonnonsuojelualue/luonto">Valtavaaran huipulla</a> on sovitettu 492 metrin korkeuteen. Ylilennon nopeus on havainnollistava.</p>
+<div class="fine"><p>Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA, all rights reserved.</p>
+<p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. <a target="_blank" rel="noopener" href="https://doi.org/10.5281/zenodo.7254221">Zanaga et al. (2022)</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Relief and water colours adapted for this map.</p>
+<p>Rendered with Three.js · <a href="licenses.txt" target="_blank">Ohjelmisto- ja fonttilisenssit</a></p></div>
+</dialog>
+<div id="loading"><img src="bear.svg" alt="" width="68"><span>Ladataan karttaa</span><progress></progress></div>
+</main>
+<script src="app.js" defer></script>
+</body></html>
