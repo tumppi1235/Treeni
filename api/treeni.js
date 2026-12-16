@@ -3,8 +3,10 @@ import {privateImport} from '../lib/import.mjs';
 import {diary} from '../lib/diary.mjs';
 import {summary} from '../lib/summary.mjs';
 import {GarminError} from '../lib/garmin.mjs';
+import {activityCheck,readActivities} from '../lib/intervals.mjs';
 
 const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
+readOnly.add('activityCheck');
 const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
 writes.add('subscribe');
 writes.add('unsubscribe');
@@ -43,6 +45,11 @@ export async function handle(request,env=process.env,network=fetch){
    fail(409,'Tuo ohjelmat ja päiväkirja ensin.');
   }
   const app=diary(row.document,env,network);
+  if(op==='activityCheck'){
+   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Helsinki'}).format(new Date());
+   try{return send(activityCheck(await readActivities(env.INTERVALS_API_KEY,day,network),row.document.records.activities||{}))}
+   catch(e){fail(502,e.name==='Error'?e.message:'Suoritusten tarkistus epäonnistui.')}
+  }
   if(op==='calendarCheck'){
    try{return send(await app.checkCalendar())}
    catch(e){fail(502,e.name==='Error'?e.message:'Kalenterin luku ei onnistunut.')}

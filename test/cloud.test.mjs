@@ -11,12 +11,13 @@ function fixture(){
  const club=Array.from({length:5},()=>({title:'Training',rows:Array.from({length:60},()=>Array(8).fill(''))}));
  return {version:1,program,club,records:{activities:{},checks:{},trainerSettings:{enabled:true,mode:2}}};
 }
-function backend(garmin){
+function backend(garmin,intervals){
  let row={document:null,revision:0,lease_until:new Date(0).toISOString()},cookies='',claim='owner';
  const token='header.'+Buffer.from(JSON.stringify({exp:Date.now()/1000+3600})).toString('base64url')+'.test';
  const net=async(url,o)=>{
   const u=new URL(url);
   if(garmin&&u.origin==='https://personal.connectapi.garmin.com')return garmin(u,o);
+  if(intervals&&u.origin==='https://intervals.icu')return intervals(u,o);
   assert.equal(u.origin,env.SUPABASE_URL);
   if(u.pathname==='/auth/v1/token'){
    const body=JSON.parse(o.body);
@@ -387,6 +388,27 @@ import {packGarmin} from '../lib/garmin-transfer.mjs';
 const packetDay=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Helsinki'}).format(at);
 const packetActivity=(id,date)=>({id,date,time:date+'T06:10:00',sport:'running',minutes:30,km:5,up:21,hr:135,zones:[8,17,5,0,0]});
 const transferEnv={...garminEnv,OPENAI_API_KEY:'sk-fake',INTERVALS_API_KEY:'test'};
+test('activity check is private and read-only, scoped to a list of completed activities',async()=>{
+ let calls=0;
+ const date=packetDay(Date.now()),time=date+'T06:10:00';
+ const b=backend(null,async(u,o)=>{
+  calls++;
+  assert.equal(u.pathname,'/api/v1/athlete/0/activities');
+  assert.equal(u.searchParams.get('newest'),date);
+  assert.doesNotMatch(u.searchParams.get('fields'),/name|latlng|description/);
+  assert.equal(o.method,'GET');assert.equal(o.redirect,'error');
+  assert.equal(o.headers.Authorization,'Basic '+Buffer.from('API_KEY:test').toString('base64'));
+  return Response.json([{source:'GARMIN_CONNECT',external_id:'123',start_date_local:time,type:'Run',moving_time:1800,name:'hidden'},{source:'STRAVA'}]);
+ });
+ const check=()=>b.call('activityCheck',undefined,{},transferEnv);
+ assert.equal((await check()).status,401);
+ await b.call('login',login);await b.call('import',fixture());
+ b.row.document.records.activities.g123={...packetActivity('g123',date),source:'Garmin'};
+ const before=structuredClone(b.row);
+ assert.deepEqual((await check()).data,{total:2,garmin:1,strava:1,measured:1,matchingIds:1,matchingTimes:1,latest:date});
+ assert.deepEqual(before,b.row);
+ b.deny();assert.equal((await check()).status,403);assert.equal(calls,1);
+});
 test('Windows file chooser submits an encrypted packet and redraws saved measurements without calling other services',async()=>{
  const b=backend(),date=packetDay(Date.now());
  await b.call('login',login);await b.call('import',fixture());
