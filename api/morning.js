@@ -34,7 +34,7 @@ export async function morning(request,env=process.env,network=fetch){
    const state=app.view();
    records.morningStatus={at:new Date().toISOString(),phase,
     synced:!!state.services.GARMIN_API_KEY&&!failed&&!state.syncError&&!!state.sync,
-    coached:!!state.agent.advice,failed:failed||!!state.agent.error};
+    coached:!!state.agent.advice,failed:failed||!!state.syncError||!!state.agent.error};
   }
   const ok=await rpc('finish',{claimed:revision,payload:doc});
   return done(ok?204:409);

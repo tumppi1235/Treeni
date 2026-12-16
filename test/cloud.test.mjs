@@ -11,11 +11,12 @@ function fixture(){
  const club=Array.from({length:5},()=>({title:'Training',rows:Array.from({length:60},()=>Array(8).fill(''))}));
  return {version:1,program,club,records:{activities:{},checks:{},trainerSettings:{enabled:true,mode:2}}};
 }
-function backend(){
+function backend(garmin){
  let row={document:null,revision:0,lease_until:new Date(0).toISOString()},cookies='',claim='owner';
  const token='header.'+Buffer.from(JSON.stringify({exp:Date.now()/1000+3600})).toString('base64url')+'.test';
  const net=async(url,o)=>{
   const u=new URL(url);
+  if(garmin&&u.origin==='https://personal.connectapi.garmin.com')return garmin(u,o);
   assert.equal(u.origin,env.SUPABASE_URL);
   if(u.pathname==='/auth/v1/token'){
    const body=JSON.parse(o.body);
@@ -209,4 +210,108 @@ test('an upstream Garmin failure is recorded without deleting earlier workouts o
  const view=app.view();
  assert.equal(view.activities.length,1);assert.match(view.syncError,/401/);
  assert.ok(!JSON.stringify(view).includes('fake-garmin'));
+});
+
+const row=(id=1)=>({activityId:id,startTimeLocal:'2026-12-01T10:00:00',duration:1800});
+const garminEnv={...runtime,GARMIN_API_KEY:'fake-garmin'};
+test('a cloud token 500 keeps the last sync, warns on the phone and recovers on manual sync',async()=>{
+ let posts=0,broken=true;
+ const b=backend(async(u,o)=>{
+  if(o.method==='POST'){
+   posts++;
+   return broken?new Response('private failure details',{status:500}):new Response('test-token');
+  }
+  return Response.json([row(),row(2)]);
+ });
+ await b.call('login',login);await b.call('import',fixture());
+ const last='2026-01-01T00:00:00Z';
+ Object.assign(b.row.document.records,{sync:last,activities:{g1:{id:'g1',date:'2026-12-01',minutes:30,sport:'running',rpe:6}}});
+ const run=(op,payload)=>b.call(op,payload,{},garminEnv);
+ b.row.document.records.syncError='Palvelu personal.connectapi.garmin.com palautti virheen 500. Tarkista avain ja käyttöoikeudet.';
+ const old=(await run('daily')).data.garmin;
+ assert.match(old.error,/palvelinvirhe.*500/);
+ assert.doesNotMatch(old.error,/avain/);
+ const first=await run('refresh',{});
+ assert.equal(first.status,200);
+ assert.equal(first.data.updated,false);
+ assert.match(first.data.warning,/tunnistautuminen.*500/);
+ assert.doesNotMatch(first.data.warning,/avain|private failure|fake-garmin/i);
+ assert.equal((await run('refresh',{})).data.updated,false);
+ assert.equal(posts,1,'background refresh must respect the last attempt');
+ const stale=(await run('daily')).data;
+ assert.equal(stale.lastGarminSync,last);
+ assert.equal(stale.garmin.status,'failed');
+ assert.equal(stale.advice,null);
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const ctx=vm.createContext({document:{getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},
+  location:{search:'?aamu=1'},fetch:async()=>Response.json(stale),setInterval(){},setTimeout(){}});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(element('view').innerHTML,/Uusimmat treenit voivat puuttua/);
+ assert.match(element('view').innerHTML,/Viimeisin onnistunut Garmin-haku/);
+ assert.equal((await run('sync',{})).status,502);
+ broken=false;
+ assert.equal((await run('sync',{})).data.added,1);
+ const state=(await run('state')).data;
+ assert.equal(state.syncError,'');
+ assert.notEqual(state.sync,last);
+ assert.equal(state.activities.length,2);
+ assert.equal(state.activities.find(a=>a.id==='g1').rpe,6);
+});
+
+test('cache survives cloud cold starts, expires early, rejects changed keys, and clears on 401',async()=>{
+ const doc=privateImport(fixture());
+ const jwt=ttl=>'header.'+Buffer.from(JSON.stringify({exp:Date.now()/1000+ttl})).toString('base64url')+'.test';
+ let token=jwt(7200),posts=0,rejected=false;
+ const run=(key='fake-garmin')=>diary(doc,{GARMIN_API_KEY:key},async(u,o)=>{
+  if(o.method==='POST'){posts++;return new Response(JSON.stringify(token))}
+  assert.equal(o.headers.Authorization,'Bearer '+token);
+  return rejected?new Response(null,{status:401}):Response.json([row()]);
+ }).apply('sync',{});
+ await run();await run();
+ assert.equal(posts,1);
+ assert.ok(doc.records.garminSession);
+ assert.ok(!JSON.stringify(doc).includes(token));
+ assert.ok(!JSON.stringify(doc).includes('fake-garmin'));
+ assert.ok(!JSON.stringify(diary(doc,garminEnv).view()).includes(doc.records.garminSession));
+ rejected=true;await assert.rejects(run(),/harjoitushaku.*401/);
+ rejected=false;await run();assert.equal(posts,2);
+ await run('different');assert.equal(posts,3);
+ token=jwt(900);
+ await run();await run();assert.equal(posts,5);
+});
+
+test('rate limit pauses requests across calls without sharing the provider response',async()=>{
+ const doc=privateImport(fixture());
+ let calls=0;
+ const run=()=>diary(doc,garminEnv,async()=>{
+  calls++;
+  return Response.json({retryInSeconds:120,message:'sensitive'},{status:429});
+ }).apply('sync',{});
+ await assert.rejects(run(),/429/);await assert.rejects(run(),/429/);
+ assert.equal(calls,1);
+ assert.doesNotMatch(doc.records.syncError,/sensitive|avain/);
+});
+
+test('retry only the failed activity page, never save a partial download',async()=>{
+ const doc=privateImport(fixture());
+ let pages=[],posts=0,down=true;
+ const run=()=>diary(doc,garminEnv,async(u,o)=>{
+  if(o.method==='POST'){posts++;return new Response('test-token')}
+  const start=Number(new URL(u).searchParams.get('start'));
+  pages.push(start);
+  if(!start)return Response.json(Array.from({length:50},(_,i)=>({...row(i+1),startTimeLocal:new Date().toISOString()})));
+  if(down||pages.length===2)return new Response('private',{status:500});
+  return Response.json([row(51)]);
+ }).apply('sync',{});
+ await assert.rejects(run(),/harjoitushaku.*500/);
+ assert.deepEqual(pages,[0,50,50]);
+ assert.equal(posts,1);
+ assert.deepEqual(doc.records.activities,{});
+ assert.equal(doc.records.sync,undefined);
+ down=false;pages=[];
+ assert.equal((await run()).added,51);
+ assert.deepEqual(pages,[0,50,50]);
+ assert.equal(posts,2);
+ assert.equal(doc.records.syncError,'');
 });

@@ -2,6 +2,7 @@ import {connection,Problem,fail} from '../lib/store.mjs';
 import {privateImport} from '../lib/import.mjs';
 import {diary} from '../lib/diary.mjs';
 import {summary} from '../lib/summary.mjs';
+import {GarminError} from '../lib/garmin.mjs';
 
 const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
 const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
@@ -52,8 +53,7 @@ export async function handle(request,env=process.env,network=fetch){
   let result,error;
   try{
    if(op==='refresh'||op==='cron'){
-    await app.refresh();
-    result={ok:true,updated:true};
+    result=await app.refresh()||{ok:true,updated:true};
    }else result=await app.apply(op,b);
    await app.finish();
   }catch(e){error=e}
@@ -63,6 +63,10 @@ export async function handle(request,env=process.env,network=fetch){
    throw e;
   }
   if(error){
+   if(error instanceof GarminError){
+    if(op==='refresh')return send({ok:false,updated:false,garmin:'failed',warning:error.message});
+    fail(error.status,error.message);
+   }
    if(error.name!=='Error')throw error;
    fail(400,error.message);
   }
