@@ -36,6 +36,8 @@ The export is written to the original app's `data` directory. The private file i
 
 ## Synchronization and summary
 
+The private morning page stays read-only on load. **Päivitä vain Garmin** explicitly syncs activities and reloads the summary without running the coach or making calendar requests. The regular diary and scheduled coach retain their own settings.
+
 Opening the app refreshes Garmin when the last sync is at least 15 minutes old. It checks again every 15 minutes while visible. Use **Päivitä** for a manual refresh. Writes take a temporary database lease to keep calendar and AI work from running twice on overlapping requests.
 
 Garmin sessions with more than an hour left are reused across requests. The diary stores the session encrypted with a key derived from the configured Garmin API key. The browser never receives the session. A change of API key invalidates the cache. Automatic checks wait 15 minutes after a failed attempt. Rate limits also apply to manual refreshes. If Garmin returns a server error, Treeni keeps the last complete sync and hides stale coach suggestions until a successful refresh. A server error alone is no reason to replace the API key.

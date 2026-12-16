@@ -8,6 +8,7 @@ const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
 const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
 writes.add('subscribe');
 writes.add('unsubscribe');
+writes.add('garminOnly');
 export async function handle(request,env=process.env,network=fetch){
  const h=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
  const send=(data,status=200)=>Response.json(data,{headers:h,status});
@@ -55,7 +56,7 @@ export async function handle(request,env=process.env,network=fetch){
    if(op==='refresh'||op==='cron'){
     result=await app.refresh()||{ok:true,updated:true};
    }else result=await app.apply(op,b);
-   await app.finish();
+   if(op!=='garminOnly')await app.finish();
   }catch(e){error=e}
   // Preserve partial calendar acknowledgements and coach failures, even on errors.
   try{await store.save(row,row.document)}catch(e){

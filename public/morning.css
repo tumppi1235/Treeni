@@ -11,6 +11,8 @@
 .am-today>div{color:#ffb481;letter-spacing:.08em;text-transform:uppercase;font-size:12px;font-weight:700;margin-bottom:12px}
 .am-today h1{font-size:clamp(24px,4vw,34px);line-height:1.14;color:white;letter-spacing:-.03em}
 .am-today p{color:#eefaf5}.am-today small{color:#c3dfd8}
+.am-sync{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px}
+.am-sync button.quiet{background:#e2f5ea;color:#103f36;min-height:44px}
 .am-view table{width:100%;font-size:clamp(11px,3vw,15px);border-collapse:collapse;line-height:1.3;margin:10px 0}
 .am-view :is(th,td){min-width:0;padding:12px 3px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .am-view th:first-child{text-align:left}.am-view th small{display:block;font-weight:400;font-size:11px}

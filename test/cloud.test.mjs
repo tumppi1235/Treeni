@@ -214,6 +214,66 @@ test('an upstream Garmin failure is recorded without deleting earlier workouts o
 
 const row=(id=1)=>({activityId:id,startTimeLocal:'2026-12-01T10:00:00',duration:1800});
 const garminEnv={...runtime,GARMIN_API_KEY:'fake-garmin'};
+test('phone button syncs only Garmin, even with the coach and calendar enabled',async()=>{
+ const requests=[];
+ const b=backend(async(u,o)=>{
+  requests.push([o.method,u.pathname]);
+  return o.method==='POST'?new Response('test-token'):Response.json([row(42)]);
+ });
+ const conf={...garminEnv,OPENAI_API_KEY:'sk-fake',INTERVALS_API_KEY:'test'};
+ const call=(op,body)=>b.call(op,body,{},conf);
+ assert.equal((await call('garminOnly',{})).status,401);
+ await call('login',login);await call('import',fixture());
+ assert.equal((await call('garminOnly')).status,405);
+ assert.equal((await b.call('garminOnly',{},{origin:'https://other.test'},conf)).status,403);
+ b.row.document.records.trainerSettings={enabled:true,mode:2};
+ b.row.document.records.syncError='Garminin tunnistautuminen epäonnistui (500).';
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const handlers={},ops=[];
+ const context=vm.createContext({document:{getElementById:element,addEventListener(k,v){handlers[k]=v},body:{classList:{add(){},remove(){}}}},
+  location:{search:'?aamu=1'},setInterval(){},setTimeout(){},
+  fetch:async(url,init)=>{
+   const op=new URL(url,'https://example.test').searchParams.get('op');
+   ops.push(op);
+   const result=await call(op,init.body?JSON.parse(init.body):undefined);
+   return Response.json(result.data,{status:result.status});
+  }});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),context);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(ops,['daily']);
+ assert.equal(requests.length,0);
+ assert.match(element('view').innerHTML,/data-action="garminOnly"/);
+ const btn={dataset:{action:'garminOnly'},removeAttribute(){}};
+ const click=()=>handlers.click({target:{closest:()=>btn}});
+ await click();
+ assert.deepEqual(ops,['daily','garminOnly','daily']);
+ assert.equal(requests.length,2);
+ assert.equal(b.row.document.records.activities.g42.minutes,30);
+ assert.equal(b.row.document.records.syncError,'');
+ assert.match(element('amSyncStatus').textContent,/Uusia harjoituksia 1/);
+ assert.doesNotMatch(element('view').innerHTML,/epäonnistui/);
+ await click();
+ assert.equal(Object.keys(b.row.document.records.activities).length,1);
+ assert.match(element('amSyncStatus').textContent,/Ei uusia/);
+ assert.equal(b.row.document.records.trainerSettings.enabled,true);
+ assert.equal(b.row.document.records.trainerFailure,undefined);
+ assert.equal(b.row.document.records.trainerAdvice,undefined);
+ assert.equal(btn.disabled,false);
+});
+test('Garmin-only sync retains existing data and releases the lease on authentication failure',async()=>{
+ const b=backend(async()=>new Response('not public',{status:500}));
+ await b.call('login',login);await b.call('import',fixture());
+ const d=b.row.document.records;
+ d.activities={g1:{id:'g1',sport:'running',date:'2026-12-01',minutes:37}};
+ d.sync='2026-12-01T10:00:00Z';
+ const result=await b.call('garminOnly',{},{},garminEnv);
+ assert.equal(result.status,502);
+ assert.match(result.data.error,/tunnistautuminen.*500/);
+ assert.doesNotMatch(result.data.error,/not public|fake-garmin/);
+ assert.equal(b.row.document.records.sync,d.sync);
+ assert.deepEqual(b.row.document.records.activities,d.activities);
+ assert.equal(Date.parse(b.row.lease_until),0);
+});
 test('a cloud token 500 keeps the last sync, warns on the phone and recovers on manual sync',async()=>{
  let posts=0,broken=true;
  const b=backend(async(u,o)=>{
