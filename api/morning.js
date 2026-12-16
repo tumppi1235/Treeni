@@ -32,9 +32,11 @@ export async function morning(request,env=process.env,network=fetch){
    let failed=false;
    try{await app.refresh();await app.finish()}catch{failed=true}
    const state=app.view();
+   const synced=!failed&&(state.usingIntervals?!state.intervalsSync.skipped:
+    !!state.services.GARMIN_API_KEY&&!state.syncError&&!!state.sync);
    records.morningStatus={at:new Date().toISOString(),phase,
-    synced:!!state.services.GARMIN_API_KEY&&!failed&&!state.syncError&&!!state.sync,
-    coached:!!state.agent.advice,failed:failed||!!state.syncError||!!state.agent.error};
+    synced,source:state.usingIntervals?'Intervals.icu':synced?'Garmin':null,
+    coached:!!state.agent.advice,failed:failed||!!state.syncError&&!synced||!!state.agent.error};
   }
   const ok=await rpc('finish',{claimed:revision,payload:doc});
   return done(ok?204:409);

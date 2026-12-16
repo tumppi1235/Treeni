@@ -17,7 +17,7 @@ Finnish single-owner training diary for a personal 25-week ultra programme. The 
 | `SUPABASE_URL` | Required. Project API URL in the form `https://<project-ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | Required. Publishable key for Auth and the row-protected Data API. The older `SUPABASE_ANON_KEY` is also accepted. |
 | `GARMIN_API_KEY` | Optional. Garmin Connect personal API key for sync. |
-| `INTERVALS_API_KEY` | Optional. Calendar exports and watch transfers through Intervals.icu. |
+| `INTERVALS_API_KEY` | Optional. Read completed Garmin activities on a temporary Garmin failure. Also used for explicit calendar exports and watch transfers. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional. API usage is billed separately. Enable automatic coaching in the app after importing. |
 | `TREENI_JOB_KEY` | 32 random bytes encoded as hex. Production secret for the morning job. Only its SHA-256 digest goes in SQL. |
 | `VAPID_PRIVATE_KEY` | P-256 private scalar encoded in base64url. Required for opt-in phone notifications. |
@@ -36,7 +36,11 @@ The export is written to the original app's `data` directory. The private file i
 
 ## Synchronization and summary
 
-The private morning page stays read-only on load. **Päivitä vain Garmin** explicitly syncs activities and reloads the summary without running the coach or making calendar requests. The regular diary and scheduled coach retain their own settings.
+The private morning page stays read-only on load. **Päivitä harjoitukset** syncs completed activities without running the coach or making calendar requests. The regular diary and scheduled coach retain their own settings.
+
+The scheduled morning job, diary refresh and phone button all try Garmin directly. On a network error, rate limit or server failure, the cloud can read the owner's completed Garmin workouts through Intervals.icu. In Intervals.icu, enable **Settings → Connections → Garmin Connect → Download activities**. No computer needs to be running. Use **Harjoitusten pilviyhteys** to check coverage without importing. An empty or restricted response leaves the last measurements in place and shows a warning.
+
+The backup queries the latest 28 calendar days. It only adds missing Garmin IDs, ignores Strava and stores no routes or workout text from Intervals.icu. Moving time (elapsed time when moving time is absent), distance and elevation may differ from Garmin. Direct sync replaces these estimates on recovery and preserves the owner's edits. The direct and alternate timestamps stay separate. While the alternate route is working, automatic refresh retries the direct route after one hour. Manual refresh can check sooner, subject to provider rate limits.
 
 If direct authentication fails, the Windows companion can create an encrypted `.garminsync` file from a fresh Garmin fetch with `node brief.mjs --fresh --garmin-package`. On the private morning page choose **Tuo Garmin-harjoitukset Windowsista**. The signed-in owner can backfill the last seven calendar days within 30 minutes. Both installations need the same Garmin key. This action only adds missing measurements and keeps the direct sync clock separate. No keys, workout names, tracks, calendar data or local notes are included. Keep transfer files private.
 

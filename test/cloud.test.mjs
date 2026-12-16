@@ -395,7 +395,7 @@ test('activity check is private and read-only, scoped to a list of completed act
   calls++;
   assert.equal(u.pathname,'/api/v1/athlete/0/activities');
   assert.equal(u.searchParams.get('newest'),date);
-  assert.doesNotMatch(u.searchParams.get('fields'),/name|latlng|description/);
+  assert.doesNotMatch(u.searchParams.get('fields'),/(^|,)name|latlng|description/);
   assert.equal(o.method,'GET');assert.equal(o.redirect,'error');
   assert.equal(o.headers.Authorization,'Basic '+Buffer.from('API_KEY:test').toString('base64'));
   return Response.json([{source:'GARMIN_CONNECT',external_id:'123',start_date_local:time,type:'Run',moving_time:1800,name:'hidden'},{source:'STRAVA'}]);
@@ -535,4 +535,212 @@ test('Windows Garmin import adds only missing measurements, preserves cloud edit
  assert.equal(after.activities.g123.rpe,6);
  assert.deepEqual(after.activities.g123.zones,[10,15,5,0,0]);
  assert.equal((await call('daily')).data.week.recorded.count,2);
+});
+
+const intervalsRun=date=>({id:'i991',source:'GARMIN_CONNECT',external_id:'123',start_date_local:date+'T06:10:00',
+ type:'Run',moving_time:1800,elapsed_time:2100,distance:5120,total_elevation_gain:42,average_heartrate:132});
+const tokenFailure=()=>new Response('private Garmin error',{status:500});
+
+test('Intervals.icu fills missing Garmin activities once and preserves owner edits when direct sync returns',async()=>{
+ const date=packetDay(Date.now()),run=intervalsRun(date),last='2026-01-01T00:00:00Z';
+ const second={...run,id:'i992',external_id:'124',start_date_local:date+'T07:15:00',moving_time:null,elapsed_time:900,distance:2500};
+ const calls=[];
+ let recovered=false;
+ const b=backend(async(u,o)=>{
+  if(!recovered)return tokenFailure();
+  if(o.method==='POST')return new Response('test-token');
+  return Response.json([{activityId:123,startTimeLocal:run.start_date_local,activityType:{typeKey:'running'},
+   activityName:'Direct sync',duration:1800,distance:5200,elevationGain:45,averageHR:134,hrTimeInZone_1:1800}]);
+ },async(u,o)=>{
+  calls.push([o.method,u.pathname]);
+  return Response.json([{...run,name:'private route',description:'private comments',rpe:10,club:true},second,
+   {...run,id:'i993',source:'STRAVA',external_id:'125',start_date_local:date+'T08:30:00'}]);
+ });
+ const call=(op,body)=>b.call(op,body,{},transferEnv);
+ await call('login',login);await call('import',fixture());
+ b.row.document.records.sync=last;
+ const first=await call('garminOnly',{});
+ assert.equal(first.status,200);
+ assert.equal(first.data.source,'Intervals.icu');
+ assert.equal(first.data.added,2);
+ const saved=b.row.document.records;
+ assert.deepEqual(Object.keys(saved.activities).sort(),['g123','g124']);
+ const a=saved.activities.g123;
+ assert.equal(a.id,'g123');
+ assert.equal(a.date,date);
+ assert.equal(a.time.replace(' ','T'),run.start_date_local);
+ assert.equal(a.sport,'running');
+ assert.equal(a.minutes,30);
+ assert.equal(a.km,5.12);
+ assert.equal(a.up,42);
+ assert.equal(a.hr,132);
+ assert.equal(saved.activities.g124.minutes,15);
+ assert.ok(!a.rpe&&!a.club);
+ assert.equal(saved.sync,last);
+ assert.match(saved.syncError,/tunnistautuminen.*500/);
+ assert.ok(Number.isFinite(Date.parse(saved.intervalsSync.at)));
+ const summary=(await call('daily')).data;
+ assert.equal(summary.garmin.intervals.at,saved.intervalsSync.at);
+ assert.equal(summary.lastGarminSync,last);
+ assert.equal(summary.week.recorded.count,2);
+ assert.equal(summary.week.recorded.minutes,45);
+ assert.equal(summary.week.recorded.runKm,7.6);
+ assert.doesNotMatch(JSON.stringify([first.data,saved,summary]),/private route|private comments|private Garmin error|fake-garmin/);
+
+ const edits={id:'g123',trainingNote:'reviewed by owner',rpe:6,club:true,zones:[10,15,5,0,0]};
+ assert.equal((await call('activity',edits)).status,200);
+ const checkEdits=()=>{
+  const rows=b.row.document.records.activities;
+  assert.deepEqual(Object.keys(rows).sort(),['g123','g124']);
+  for(const [key,value] of Object.entries(edits))assert.deepEqual(rows.g123[key],value);
+  assert.equal(rows.g123.manualZones,true);
+ };
+ const replay=await call('garminOnly',{});
+ assert.equal(replay.status,200);
+ assert.equal(replay.data.added,0);
+ checkEdits();
+ recovered=true;
+ const direct=await call('garminOnly',{});
+ assert.equal(direct.status,200);
+ assert.equal(direct.data.added,0);
+ checkEdits();
+ const after=b.row.document.records;
+ assert.equal(after.syncError,'');
+ assert.notEqual(after.sync,last);
+ assert.equal(after.activities.g123.km,5.2);
+ assert.equal(after.activities.g123.up,45);
+ assert.equal(after.activities.g123.hr,134);
+ assert.equal((await call('daily')).data.week.recorded.count,2);
+ assert.deepEqual(calls,Array(2).fill(['GET','/api/v1/athlete/0/activities']));
+});
+
+test('empty, restricted and failed Intervals.icu reads preserve the Garmin failure and previous measurements',async()=>{
+ const date=packetDay(Date.now()),run=intervalsRun(date),last='2026-01-01T00:00:00Z';
+ const cases=[
+  ()=>Response.json([]),
+  ()=>Response.json([{...run,source:'STRAVA'}]),
+  ()=>Response.json([{...run,external_id:'0'},{...run,external_id:'i123'}]),
+  ()=>Response.json([{id:run.id,source:run.source,start_date_local:run.start_date_local,external_id:run.external_id}]),
+  ()=>new Response('private provider details',{status:403}),
+  ()=>Response.json({error:'private provider details'}),
+  ()=>{throw Error('private provider details')}
+ ];
+ for(const response of cases){
+  let attempts=0;
+  const b=backend(tokenFailure,async()=>{attempts++;return response()});
+  await b.call('login',login);await b.call('import',fixture());
+  const activities={g11:{...packetActivity('g11',date),source:'Garmin',rpe:4}};
+  Object.assign(b.row.document.records,{sync:last,activities});
+  const result=await b.call('garminOnly',{},{},transferEnv);
+  assert.equal(attempts,1);
+  assert.equal(result.status,502);
+  assert.match(result.data.error,/tunnistautuminen.*500/);
+  const saved=b.row.document.records;
+  assert.match(saved.syncError,/tunnistautuminen.*500/);
+  assert.equal(saved.sync,last);
+  assert.ok(!saved.intervalsSync?.at);
+  assert.deepEqual(saved.activities,activities);
+  assert.doesNotMatch(JSON.stringify([result.data,saved]),/private provider details|private Garmin error|fake-garmin/);
+  assert.equal(Date.parse(b.row.lease_until),0);
+ }
+});
+
+test('scheduled morning preparation persists a successful Intervals.icu fallback separately from direct Garmin sync',async()=>{
+ const ticket='a'.repeat(64),doc=privateImport(fixture()),run=intervalsRun(packetDay(Date.now()));
+ const request=new Request('https://example.test/api/morning',{method:'POST',
+  headers:{'content-type':'application/json'},body:JSON.stringify({ticket})});
+ const reads=[];
+ let saved;
+ const response=await morning(request,transferEnv,async(url,o)=>{
+  const u=new URL(url);
+  if(u.origin===env.SUPABASE_URL){
+   if(u.pathname.endsWith('_claim'))return Response.json({document:doc,phase:'prepare',revision:7});
+   assert.ok(u.pathname.endsWith('_finish'));
+   const body=JSON.parse(o.body);
+   assert.equal(body.claimed,7);
+   saved=body.payload.records;
+   return Response.json(true);
+  }
+  reads.push([o.method,u.origin,u.pathname]);
+  assert.ok(!o.headers['x-treeni-key']);
+  if(u.origin==='https://personal.connectapi.garmin.com')return tokenFailure();
+  assert.equal(o.headers.Authorization,'Basic '+Buffer.from('API_KEY:test').toString('base64'));
+  return Response.json([run]);
+ });
+ assert.equal(response.status,204);
+ assert.equal(reads.length,2);
+ assert.deepEqual(reads[1],['GET','https://intervals.icu','/api/v1/athlete/0/activities']);
+ assert.equal(saved.activities.g123.minutes,30);
+ assert.ok(!saved.sync);
+ assert.match(saved.syncError,/tunnistautuminen.*500/);
+ assert.ok(Number.isFinite(Date.parse(saved.intervalsSync.at)));
+ assert.equal(saved.morningStatus.synced,true);
+ assert.equal(saved.morningStatus.source,'Intervals.icu');
+});
+
+test('active app uses the alternate feed during cooldown and shows the right source through a refresh failure',async()=>{
+ const date=packetDay(Date.now()),activity=intervalsRun(date);
+ let direct=0,reads=0,down=false;
+ const b=backend(async()=>{direct++;return tokenFailure()},async()=>{
+  reads++;
+  return down?new Response('private failure',{status:429,headers:{'retry-after':'1800'}}):Response.json([activity]);
+ });
+ const call=(op,body)=>b.call(op,body,{},transferEnv);
+ await call('login',login);await call('import',fixture());
+ assert.equal((await call('refresh',{})).data.source,'Intervals.icu');
+ assert.equal((await call('daily')).data.garmin.status,'intervals');
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const handlers={},ops=[];
+ const ctx=vm.createContext({document:{getElementById:element,addEventListener(k,v){handlers[k]=v},body:{classList:{add(){},remove(){}}}},
+  location:{search:'?aamu=1'},setInterval(){},setTimeout(){},
+  fetch:async(url,init)=>{
+   const op=new URL(url,'https://example.test').searchParams.get('op');
+   ops.push(op);const res=await call(op,init.body?JSON.parse(init.body):undefined);
+   return Response.json(res.data,{status:res.status});
+  }});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(ops,['daily']);
+ assert.match(element('view').innerHTML,/Garmin Intervals.icu-palvelun kautta/);
+ assert.match(element('view').innerHTML,/5,12 km · 42 m nousua/);
+ const btn={dataset:{action:'activityCheck'},removeAttribute(){}};
+ await handlers.click({target:{closest:()=>btn}});
+ assert.match(element('amActivityCheck').textContent,/Sama tunniste 1, sama aloitusaika 1/);
+ assert.deepEqual(ops,['daily','activityCheck']);
+ const age=()=>{b.row.document.records.garminAttempt=new Date(Date.now()-16*60000).toISOString()};
+ await call('refresh',{});
+ assert.equal(reads,2);
+ age();await call('refresh',{});
+ assert.equal(direct,1);assert.equal(reads,3);
+ down=true;age();
+ assert.equal((await call('refresh',{})).data.updated,false);
+ const failed=(await call('daily')).data;
+ assert.equal(failed.garmin.status,'failed');
+ assert.match(failed.garmin.intervalsError,/429/);
+ assert.equal(failed.week.recorded.count,1);
+ assert.doesNotMatch(JSON.stringify(failed),/private failure/);
+ assert.equal((await call('garminOnly',{})).status,502);
+ assert.equal(reads,4,'respect the alternate service retry-after');
+});
+
+test('backup does not override Garmin or manual workouts, flag skipped rows and missing elevation',async()=>{
+ const today=packetDay(Date.now()),a=intervalsRun(today);
+ const existing={...packetActivity('g123',today),source:'Garmin',rpe:8,trainingNote:'keep',minutes:37};
+ const manual={...packetActivity('own',today),source:'Oma',time:today+' 10:15:00'};
+ const doc=privateImport(fixture());doc.records.activities={g123:existing,own:manual};
+ const app=diary(doc,transferEnv,async u=>u.startsWith('https://intervals.icu/')?Response.json([
+  a,{...a,external_id:'124',start_date_local:today+'T10:15:00'},
+  {...a,external_id:'125',start_date_local:today+'T12:15:00',total_elevation_gain:null,device_name:'Garmin Enduro 3'},
+  {...a,external_id:'126',start_date_local:today+'T13:15:00',distance:null},
+  {...a,external_id:'127',start_date_local:today+'T24:61:00'},
+  {...a,external_id:'128',start_date_local:'2001-01-01T10:10:00'}
+ ]):tokenFailure());
+ const result=await app.apply('garminOnly',{});
+ assert.equal(result.added,1);assert.equal(result.partial,true);
+ assert.equal(doc.records.intervalsSync.skipped,3);
+ assert.equal(doc.records.activities.g125.up,null);
+ assert.match(doc.records.activities.g125.name,/Garmin Enduro 3/);
+ assert.deepEqual(doc.records.activities.g123,existing);
+ assert.deepEqual(doc.records.activities.own,manual);
+ assert.equal(app.view().agent.advice,null);
 });
