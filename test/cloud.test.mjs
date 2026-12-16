@@ -541,6 +541,95 @@ const intervalsRun=date=>({id:'i991',source:'GARMIN_CONNECT',external_id:'123',s
  type:'Run',moving_time:1800,elapsed_time:2100,distance:5120,total_elevation_gain:42,average_heartrate:132});
 const tokenFailure=()=>new Response('private Garmin error',{status:500});
 
+test('the dashboard uses a complete backup and keeps partial or failed sync warnings visible',async()=>{
+ const bundle=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const run=intervalsRun(packetDay(Date.now()));
+ for(const [mode,rows] of [['success',[run]],['partial',[run,{...run,external_id:null}]],['failed',[]]]){
+  const doc=privateImport(fixture());
+  doc.records.trainerSettings.enabled=true;
+  const app=diary(doc,transferEnv,async u=>u.startsWith('https://intervals.icu/')?Response.json(rows):tokenFailure());
+  if(mode==='failed')await assert.rejects(app.apply('garminOnly',{}),/500/);
+  else await app.apply('garminOnly',{});
+  const data=app.view(),el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+  const ctx=vm.createContext({document:{hidden:true,getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},
+   location:{},fetch:async()=>Response.json(data),setInterval(){},setTimeout(){}});
+  vm.runInContext(bundle,ctx);await new Promise(r=>setImmediate(r));
+  const html=element('view').innerHTML;
+  assert.ok(html.includes('Viikon tavoitteet'));
+  if(mode==='success'){
+   assert.ok(html.includes('Tänään · Toteuma')&&html.includes('Juoksu 30 min'));
+   assert.ok(!html.includes('Tallennetut tiedot')&&!html.includes('Suositus odottaa harjoitustietojen'));
+  }else{
+   assert.ok(html.includes('Tänään · Tallennetut tiedot'));
+   assert.ok(html.includes(mode==='partial'?'Osa suorituksista jäi vahvistamatta':'Uusimmat treenit voivat puuttua'));
+  }
+ }
+});
+
+import {mondayOf,diff,plus} from '../lib/training.js';
+test('annual comparison separates running, all sports and missing elevation by source',async()=>{
+ const today=packetDay(Date.now()),date=plus(today,-1),doc=privateImport(fixture());
+ const run={...intervalsRun(date),total_elevation_gain:null};
+ const walk={...run,type:'Walk',external_id:'124',start_date_local:date+'T12:15:00'};
+ doc.history={source:'Strava',start:plus(today,-430),end:plus(today,-330),days:[
+  {date:plus(today,-365-5),minutes:60,count:1,runs:1,km:9,runKm:9,up:60}
+ ]};
+ const app=diary(doc,transferEnv,async u=>u.startsWith('https://intervals.icu/')?
+  Response.json([run,walk,{...run,source:'STRAVA',external_id:'333'}]):tokenFailure());
+ await app.apply('garminOnly',{});
+ const state=app.view(),c=state.comparison;
+ assert.equal(c.current.count,2);assert.equal(c.current.minutes,60);
+ assert.equal(c.current.runKm,5.1);assert.equal(c.current.missingUp,true);
+ assert.equal(c.yearAgo.runKm,9);
+ const handlers={},el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const ctx=vm.createContext({document:{hidden:true,getElementById:element,addEventListener(k,v){handlers[k]=v},body:{classList:{add(){},remove(){}}}},
+  location:{},fetch:async()=>Response.json(state),setInterval(){},setTimeout(){}});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),ctx);
+ await new Promise(r=>setImmediate(r));
+ await handlers.click({target:{closest:()=>({dataset:{action:'programProgress'},removeAttribute(){}})}});
+ const html=element('view').innerHTML.split('class="panel annual-comparison">')[1]?.split('</section>')[0]||'';
+ assert.ok(html.includes('Garmin / Intervals.icu')&&html.includes('Strava'));
+ assert.ok(html.includes('Osasta nousutietoja')&&html.includes('<span>–</span>')&&html.includes('<span>60 m</span>'));
+});
+
+test('an uncertain run needs review and only current owner decisions survive Garmin recovery',async()=>{
+ const date=packetDay(Date.now()),run=intervalsRun(date),start=mondayOf(date);
+ const index=diff(date,start),plan='s'+(index+1);
+ for(const choice of ['confirm','reject','review','changedPlan','changedDate']){
+  const doc=privateImport(fixture());
+  doc.records.trainerSettings.enabled=true;
+  doc.records.start=start;
+  doc.program[0].days[index].title='PK1 30min';
+  let recovered=false;
+  const app=diary(doc,transferEnv,async(u,o)=>{
+   if(u.startsWith('https://intervals.icu/'))return Response.json([run]);
+   if(u.startsWith('https://api.openai.com/')){
+    const body=JSON.parse(o.body),matching=body.text.format.name==='treeni_kohdistus';
+    const output=matching?{matches:[{activity:'a0',plan,parts:[0],confidence:'varma',club:'ei',reason:'Sama kesto'}]}:
+     {summary:'Testi',days:[{date,title:'Lepo',reason:'Testi',change:'Testi',source:'Palautuminen',action:'lepo',plan:'',part:-1}]};
+    return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify(output)}]}]});
+   }
+   if(!recovered)return tokenFailure();
+   if(o.method==='POST')return new Response('test-token');
+   return Response.json([{activityId:123,activityName:'Direct sync',duration:1810,distance:5200,
+    startTimeLocal:choice==='changedDate'?plus(date,-1)+'T06:10:00':run.start_date_local,activityType:{typeKey:'running'}}]);
+  });
+  await app.apply('garminOnly',{});
+  await app.apply('reassess',{});
+  const match=app.view().activities[0].match;
+  assert.equal(match.status,'review');
+  assert.equal(match.applied,false);
+  if(choice!=='review')await app.apply('decide',{id:'g123',at:match.at,choice:choice==='reject'?'reject':'confirm'});
+  if(choice==='changedPlan')doc.program[0].days[index].title='PK1 55min';
+  recovered=true;
+  await app.apply('garminOnly',{});
+  const updated=app.view().activities[0];
+  assert.equal(updated.name,'Direct sync');
+  assert.equal(updated.match?.status,choice==='confirm'?'confirmed':choice==='reject'?'rejected':undefined);
+  assert.equal(!!updated.match?.applied,choice==='confirm');
+ }
+});
+
 test('Intervals.icu fills missing Garmin activities once and preserves owner edits when direct sync returns',async()=>{
  const date=packetDay(Date.now()),run=intervalsRun(date),last='2026-01-01T00:00:00Z';
  const second={...run,id:'i992',external_id:'124',start_date_local:date+'T07:15:00',moving_time:null,elapsed_time:900,distance:2500};
