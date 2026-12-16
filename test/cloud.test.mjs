@@ -261,7 +261,7 @@ test('phone button syncs only Garmin, even with the coach and calendar enabled',
  assert.equal(btn.disabled,false);
 });
 test('Garmin-only sync retains existing data and releases the lease on authentication failure',async()=>{
- const b=backend(async()=>new Response('not public',{status:500}));
+ const b=backend(async()=>new Response('not public',{status:500,headers:{'cf-ray':'0123456789abcdef-DUB'}}));
  await b.call('login',login);await b.call('import',fixture());
  const d=b.row.document.records;
  d.activities={g1:{id:'g1',sport:'running',date:'2026-12-01',minutes:37}};
@@ -269,10 +269,17 @@ test('Garmin-only sync retains existing data and releases the lease on authentic
  const result=await b.call('garminOnly',{},{},garminEnv);
  assert.equal(result.status,502);
  assert.match(result.data.error,/tunnistautuminen.*500/);
+ assert.match(result.data.error,/0123456789abcdef-DUB/);
  assert.doesNotMatch(result.data.error,/not public|fake-garmin/);
  assert.equal(b.row.document.records.sync,d.sync);
  assert.deepEqual(b.row.document.records.activities,d.activities);
  assert.equal(Date.parse(b.row.lease_until),0);
+});
+test('malformed provider references never enter the diary or the user-facing message',async()=>{
+ const doc=privateImport(fixture());
+ const app=diary(doc,garminEnv,async()=>new Response('private body',{status:500,headers:{'cf-ray':'invalid-private-detail'}}));
+ await assert.rejects(app.apply('garminOnly',{}),/500/);
+ assert.doesNotMatch(JSON.stringify(doc),/private body|invalid-private-detail/);
 });
 test('a cloud token 500 keeps the last sync, warns on the phone and recovers on manual sync',async()=>{
  let posts=0,broken=true;

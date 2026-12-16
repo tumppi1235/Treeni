@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "regions": ["arn1"],
+  "regions": ["dub1"],
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
