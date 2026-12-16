@@ -2,6 +2,7 @@ data
 private
 .env*
 *.treeni
+*.garminsync
 *.sqlite*
 *.zip
 test

@@ -382,3 +382,135 @@ test('retry only the failed activity page, never save a partial download',async(
  assert.equal(posts,2);
  assert.equal(doc.records.syncError,'');
 });
+
+import {packGarmin} from '../lib/garmin-transfer.mjs';
+const packetDay=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Helsinki'}).format(at);
+const packetActivity=(id,date)=>({id,date,time:date+'T06:10:00',sport:'running',minutes:30,km:5,up:21,hr:135,zones:[8,17,5,0,0]});
+const transferEnv={...garminEnv,OPENAI_API_KEY:'sk-fake',INTERVALS_API_KEY:'test'};
+test('Windows file chooser submits an encrypted packet and redraws saved measurements without calling other services',async()=>{
+ const b=backend(),date=packetDay(Date.now());
+ await b.call('login',login);await b.call('import',fixture());
+ b.row.document.records.syncError='Garminin tunnistautuminen epäonnistui (500).';
+ const packet=packGarmin(transferEnv.GARMIN_API_KEY,{g333:{...packetActivity('g333',date),time:date+' 06:10:00'}});
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const handlers={},ops=[];
+ const context=vm.createContext({document:{getElementById:element,addEventListener(k,v){handlers[k]=v},body:{classList:{add(){},remove(){}}}},
+  location:{search:'?aamu=1'},setInterval(){},setTimeout(){},
+  fetch:async(url,init)=>{
+   const op=new URL(url,'https://example.test').searchParams.get('op');
+   ops.push(op);
+   const result=await b.call(op,init.body?JSON.parse(init.body):undefined,{},transferEnv);
+   return Response.json(result.data,{status:result.status});
+  }});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),context);
+ await new Promise(resolve=>setImmediate(resolve));
+ const btn={dataset:{action:'garminTransfer'},removeAttribute(){}};
+ const click=()=>handlers.click({target:{closest:()=>btn}});
+ element('amPacket').files=[{name:'bad.garminsync',size:5,text:async()=>'other'}];
+ await click();assert.deepEqual(ops,['daily']);
+ element('amPacket').files=[{name:'Garmin.garminsync',size:packet.length,text:async()=>packet}];
+ await click();
+ assert.match(element('view').innerHTML,/Garmin Windowsin kautta/);
+ assert.match(element('view').innerHTML,/30 min · 5 km · 21 m nousua/);
+ assert.match(element('amSyncStatus').textContent,/Lisätty 1/);
+ await click();assert.match(element('amSyncStatus').textContent,/Lisätty 0/);
+ assert.deepEqual(ops,['daily','garminTransfer','daily','garminTransfer','daily']);
+});
+test('Windows transfer requires the signed-in owner, POST, same origin and an available diary',async()=>{
+ const b=backend(),at=Date.now();
+ const packet=packGarmin(garminEnv.GARMIN_API_KEY,{g123:packetActivity('g123',packetDay(at))},at);
+ const send=(headers={})=>b.call('garminTransfer',{packet},headers,transferEnv);
+ assert.equal((await send()).status,401);
+ await b.call('login',login);await b.call('import',fixture());
+ assert.equal((await b.call('garminTransfer',undefined,{},transferEnv)).status,405);
+ assert.equal((await send({origin:'https://other.test'})).status,403);
+ b.row.lease_until=new Date(at+60000).toISOString();
+ assert.equal((await send()).status,409);
+ b.row.lease_until=new Date(0).toISOString();
+ b.deny();
+ assert.equal((await send()).status,403);
+ assert.deepEqual(b.row.document.records.activities,{});
+});
+
+test('wrong-key, expired and modified Garmin packets leave the whole diary intact',async()=>{
+ const b=backend(),at=Date.now();
+ await b.call('login',login);await b.call('import',fixture());
+ b.row.document.records.trainerSettings={enabled:true,mode:2};
+ b.row.document.records.activities.g11=packetActivity('g11',packetDay(at));
+ const before=structuredClone(b.row.document);
+ const make=(key,t)=>packGarmin(key,{g123:packetActivity('g123',packetDay(t))},t);
+ const packet=make(garminEnv.GARMIN_API_KEY,at),i=Math.floor(packet.length/2);
+ const changed=packet.slice(0,i)+(packet[i]==='X'?'Y':'X')+packet.slice(i+1);
+ for(const bad of [make('another-key',at),make(garminEnv.GARMIN_API_KEY,at-31*60000),changed]){
+  const res=await b.call('garminTransfer',{packet:bad},{},transferEnv);
+  assert.equal(res.status,400);
+  assert.ok(!JSON.stringify(res.data).includes(bad));
+  assert.doesNotMatch(JSON.stringify(res.data),/fake-garmin|another-key/);
+  assert.deepEqual(b.row.document,before);
+  assert.equal(Date.parse(b.row.lease_until),0);
+ }
+});
+
+test('Windows Garmin import adds only missing measurements, preserves cloud edits and direct sync status, and survives replay and direct recovery',async()=>{
+ const at=Date.now(),date=packetDay(at),iso=new Date(at).toISOString();
+ const incoming={...packetActivity('g123',date),name:'PRIVATE PLACE',trainingNote:'LOCAL NOTES',rpe:10,club:true,latitude:60};
+ const existing={...packetActivity('g22',date),time:date+'T01:00:00',name:'Saved activity',source:'Garmin',rpe:4,trainingNote:'cloud note',manualZones:true,zones:[5,20,5,0,0]};
+ let requests=0;
+ const b=backend(async(u,o)=>{
+  requests++;
+  return o.method==='POST'?new Response('test-token'):Response.json([
+   {activityId:123,startTimeLocal:incoming.time,duration:1800,distance:5000,elevationGain:21,averageHR:135,
+    activityType:{typeKey:'running'},activityName:'Direct sync',hrTimeInZone_1:1800}]);
+ });
+ await b.call('login',login);await b.call('import',fixture());
+ const sync=new Date(at-3600000).toISOString(),syncError='Garminin tunnistautuminen epäonnistui (500).';
+ Object.assign(b.row.document.records,{sync,syncError,activities:{g22:existing},trainerSettings:{enabled:true,mode:2}});
+ const past=new Date(date+'T12:00:00Z');past.setUTCDate(past.getUTCDate()-7);
+ const packet=packGarmin(garminEnv.GARMIN_API_KEY,{
+  g22:{...existing,rpe:8,zones:[0,0,0,0,30]},g123:incoming,g77:packetActivity('g77',packetDay(past))
+ },at);
+ assert.doesNotMatch(packet,/PRIVATE PLACE|LOCAL NOTES|fake-garmin/);
+ const call=(op,body)=>b.call(op,body,{},transferEnv);
+ const first=await call('garminTransfer',{packet});
+ assert.equal(first.status,200);
+ assert.equal(first.data.added,1);
+ assert.equal(first.data.skipped,1);
+ assert.equal(first.data.at,iso);
+ const d=b.row.document.records;
+ assert.deepEqual(d.activities.g22,existing);
+ assert.equal(d.activities.g77,undefined);
+ assert.equal(d.activities.g123.source,'Garmin');
+ assert.deepEqual(d.activities.g123.zones,incoming.zones);
+ assert.ok(!d.activities.g123.rpe&&!d.activities.g123.club);
+ assert.doesNotMatch(JSON.stringify(d),/PRIVATE PLACE|LOCAL NOTES|latitude|fake-garmin/);
+ assert.ok(!JSON.stringify(d).includes(packet));
+ const state=(await call('state')).data,brief=(await call('daily')).data;
+ assert.equal(state.garminTransfer.at,iso);
+ assert.equal(brief.garmin.transfer.at,iso);
+ assert.equal(state.sync,sync);
+ assert.equal(state.syncError,syncError);
+ assert.equal(brief.advice,null);
+ assert.equal(brief.week.recorded.count,2);
+ assert.equal(brief.week.recorded.minutes,60);
+ assert.equal(brief.week.recorded.runKm,10);
+ assert.equal(brief.week.recorded.up,42);
+ Object.assign(d.activities.g123,{trainingNote:'reviewed',rpe:6,manualZones:true,zones:[10,15,5,0,0]});
+ const replay=await call('garminTransfer',{packet});
+ assert.equal(replay.status,200);
+ assert.equal(replay.data.added,0);
+ assert.equal(replay.data.skipped,2);
+ assert.equal(requests,0);
+ assert.equal(b.row.document.records.trainerFailure,undefined);
+ assert.equal(b.row.document.records.trainerAdvice,undefined);
+ const recovered=await call('garminOnly',{});
+ assert.equal(recovered.status,200);
+ assert.equal(recovered.data.added,0);
+ assert.equal(requests,2);
+ const after=b.row.document.records;
+ assert.equal(after.syncError,'');
+ assert.equal(Object.keys(after.activities).length,2);
+ assert.equal(after.activities.g123.trainingNote,'reviewed');
+ assert.equal(after.activities.g123.rpe,6);
+ assert.deepEqual(after.activities.g123.zones,[10,15,5,0,0]);
+ assert.equal((await call('daily')).data.week.recorded.count,2);
+});

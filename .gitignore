@@ -23,6 +23,7 @@ program.json
 club.json
 *import*.json
 *.treeni
+*.garminsync
 *.treeni.json
 public/app.js
 public/treeni-192.png

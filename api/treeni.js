@@ -9,6 +9,7 @@ const writes=new Set(['login','logout','import','refresh','sync','analysis','cha
 writes.add('subscribe');
 writes.add('unsubscribe');
 writes.add('garminOnly');
+writes.add('garminTransfer');
 export async function handle(request,env=process.env,network=fetch){
  const h=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
  const send=(data,status=200)=>Response.json(data,{headers:h,status});
@@ -21,7 +22,7 @@ export async function handle(request,env=process.env,network=fetch){
   if(request.method==='POST'){
    if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))fail(415,'Lähetä JSON-tiedot.');
    const raw=await request.text();
-   if(Buffer.byteLength(raw)>(op==='import'?3500000:20000))fail(413,'Liian suuri pyyntö.');
+   if(Buffer.byteLength(raw)>(op==='import'?3500000:op==='garminTransfer'?251000:20000))fail(413,'Liian suuri pyyntö.');
    try{b=JSON.parse(raw)}catch{fail(400,'Virheellinen JSON.')}
    if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Virheellinen pyyntö.');
   }
@@ -56,7 +57,7 @@ export async function handle(request,env=process.env,network=fetch){
    if(op==='refresh'||op==='cron'){
     result=await app.refresh()||{ok:true,updated:true};
    }else result=await app.apply(op,b);
-   if(op!=='garminOnly')await app.finish();
+   if(op!=='garminOnly'&&op!=='garminTransfer')await app.finish();
   }catch(e){error=e}
   // Preserve partial calendar acknowledgements and coach failures, even on errors.
   try{await store.save(row,row.document)}catch(e){
