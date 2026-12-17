@@ -89,3 +89,13 @@ valmentajalle. Rajapinta ei hae GPS-koordinaatteja; selaimeen palautetaan
 harvennettu suhteellinen korkeusprofiili sekä nousuosuuksien tunnuslukuja.
 Jos näytteitä ei ole saatavilla, näkymä kertoo siitä ilman tekaistua profiilia.
 Testit käyttävät synteettistä aineistoa.
+
+## Harjoituksen osat ja PK-lenkin kesto
+
+Avaa suorituksen tiedot ja valitse **Tarkenna määriä**, jos haluat korjata lämmittelyn tai tekniikkaosuuden keston tai vahvistaa koordinaatiot, loikat ja keskivartalon. Nolla tai valinta **Ei tehty** ohittaa arvion. Tyhjennä kenttä tai valitse **Automaattinen** palataksesi arvioon.
+
+Alkuhölkkä sisältyy PK-aikaan kerran. Yhtäjaksoisesta Garmin-tallenteesta etsitään kevyttä aloitusta, toistuvaa liikerytmiä, pääosaa ja mahdollista paikallaan tehtyä loppuosaa. Sykealueet, vauhti, teho, askeltiheys ja saatavilla olevat juoksudynamiikan tiedot tukevat tulkintaa. Liiketyyppiä tai tarkkaa vetosarjaa ei voi aina tunnistaa. Jos vaiheraja puuttuu, minuuttimäärä voi jäädä avoimeksi.
+
+Maanantain tai torstain klubivalinta ja siihen yhdistettävä juoksu tukevat arviota koordinaatioista ja loikista. Usean juoksun päivänä merkitse oikea suoritus klubitreeniksi. Pelkkä varaus ei kasvata toteumaa. Ohjelmassa mainittu keskivartalo näkyy mahdollisena, kunnes tallenne tai oma merkintä tukee sitä. Erillinen sunnuntain voima säilyy omana harjoituksenaan.
+
+Viikon alkuperäinen ohjelma ja sovellettu suositus näkyvät rinnakkain. Tuoreiden ja riittävien tietojen perusteella voidaan säätää yhtä tulevaa kevyttä lenkkiä kerrallaan. Muutos on korkeintaan 15 % ja enintään 30 minuuttia. Valmentaja voi valita alkuperäisen keston, ehdotetun keston tai niiden puolivälin. Teho säilyy ennallaan. Suositus ei muuta ohjelmatiedostoja, kalenteria tai kelloon siirrettyjä harjoituksia.
