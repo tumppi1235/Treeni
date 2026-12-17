@@ -537,7 +537,7 @@ test('Windows Garmin import adds only missing measurements, preserves cloud edit
  assert.equal((await call('daily')).data.week.recorded.count,2);
 });
 
-const intervalsRun=date=>({id:'i991',source:'GARMIN_CONNECT',external_id:'123',start_date_local:date+'T06:10:00',
+const intervalsRun=date=>({id:'i991',source:'GARMIN_CONNECT',stream_types:[],external_id:'123',start_date_local:date+'T06:10:00',
  type:'Run',moving_time:1800,elapsed_time:2100,distance:5120,total_elevation_gain:42,average_heartrate:132});
 const tokenFailure=()=>new Response('private Garmin error',{status:500});
 
