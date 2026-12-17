@@ -57,3 +57,25 @@ On iPhone add the site to the Home Screen, launch it there, sign in and choose *
 ## Development
 
 Run `npm test` on Node 24. Tests simulate Supabase and use generated training data. Run `npm run build` to generate the browser bundle. Only `public` is the static output. Programme files, local databases, personal exports and API keys must stay outside the deployment. The race map lists its data sources and [third-party licenses](public/reitti/licenses.txt).
+
+### Korkeusprofiili ja arvioidut nousuosuudet
+
+Avaa **Treenit ja kehitys → Toteutuneet → Garmin-harjoitus → Avaa korkeusprofiili**.
+Näkymä käyttää Intervals.icu-yhteyttä myös silloin, kun harjoituksen perustiedot
+ovat tulleet suoraan Garminista tai Windows-siirrosta. Harjoituksen pitää löytyä
+Intervals.icu:sta vastaavalla Garmin-tunnisteella ja päivämäärällä.
+
+Käyrä näyttää korkeuden suhteessa lähtöpisteeseen kuluneen ajan mukaan. Oranssit
+alueet ja nousulista käyttävät samaa tunnistusalgoritmia kuin harjoitusvaikutusten
+mäkityöarvio (vähintään kaksi ehdot täyttävää nousua). Lista näyttää arvioidun
+mäkityöajan, liikeajan, korkeuseron, keskikaltevuuden, matkan, liikeajan perusteella
+lasketun keskivauhdin ja riittävän kattavan sykedatan tapauksessa keskisykkeen.
+Käyrää voi tutkia hiirellä, koskettamalla, liukusäätimellä tai valitsemalla nousun.
+Nousuarvio ei vahvista mäkivetoja eikä muuta omaa mäkityökirjausta.
+
+Pisteaineisto haetaan vain kirjautuneen päiväkirjan omistajan pyynnöstä;
+näytteitä ei tallenneta Supabaseen, selaimen pysyvään tallennustilaan tai
+valmentajalle. Rajapinta ei hae GPS-koordinaatteja; selaimeen palautetaan
+harvennettu suhteellinen korkeusprofiili sekä nousuosuuksien tunnuslukuja.
+Jos näytteitä ei ole saatavilla, näkymä kertoo siitä ilman tekaistua profiilia.
+Testit käyttävät synteettistä aineistoa.

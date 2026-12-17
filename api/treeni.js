@@ -3,7 +3,7 @@ import {privateImport} from '../lib/import.mjs';
 import {diary} from '../lib/diary.mjs';
 import {summary} from '../lib/summary.mjs';
 import {GarminError} from '../lib/garmin.mjs';
-import {activityCheck,readActivities} from '../lib/intervals.mjs';
+import {activityCheck,readActivities,readElevationProfile,ElevationProfileError} from '../lib/intervals.mjs';
 
 const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
 readOnly.add('activityCheck');
@@ -12,12 +12,14 @@ writes.add('subscribe');
 writes.add('unsubscribe');
 writes.add('garminOnly');
 writes.add('garminTransfer');
+// POST keeps the private activity ID out of URL/access logs; this is a read.
+const privateReads=new Set(['elevationProfile']);
 export async function handle(request,env=process.env,network=fetch){
  const h=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
  const send=(data,status=200)=>Response.json(data,{headers:h,status});
  try{
   const url=new URL(request.url),op=url.searchParams.get('op');
-  if(!readOnly.has(op)&&!writes.has(op))fail(404,'Tuntematon toiminto.');
+  if(!readOnly.has(op)&&!writes.has(op)&&!privateReads.has(op))fail(404,'Tuntematon toiminto.');
   if(request.method!==(readOnly.has(op)?'GET':'POST'))fail(405,'Virheellinen pyyntö.');
   if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)fail(403,'Tarkista osoite.');
   let b={};
@@ -43,6 +45,14 @@ export async function handle(request,env=process.env,network=fetch){
   if(!row.document){
    if(op==='state')return send({needsImport:true});
    fail(409,'Tuo ohjelmat ja päiväkirja ensin.');
+  }
+  if(op==='elevationProfile'){
+   const activities=row.document.records.activities||{};
+   if(typeof b.id!=='string'||!/^g[1-9]\d{0,19}$/.test(b.id)||!Object.hasOwn(activities,b.id)||activities[b.id]?.id!==b.id)
+    fail(404,'Harjoitusta ei löytynyt päiväkirjasta.');
+   if(row.document.records.intervalsRetryAt>Date.now())fail(429,'Intervals.icu rajoitti hakuja. Yritä myöhemmin uudelleen.');
+   try{return send(await readElevationProfile(activities[b.id],env.INTERVALS_API_KEY,network))}
+   catch(e){if(e instanceof ElevationProfileError)fail(e.status,e.message);fail(502,'Korkeusprofiilin haku epäonnistui.')}
   }
   const app=diary(row.document,env,network);
   if(op==='activityCheck'){
