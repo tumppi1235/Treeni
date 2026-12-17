@@ -1068,6 +1068,13 @@ dialog::backdrop{background:#02070bc9;backdrop-filter:blur(9px)}
 .fx-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .fx-chips span{background:#6dd5b716;border-radius:7px;color:#b8f3df;padding:5px 8px;font-size:13px}
 .fx-activity p,.fx-confirm p{font-size:13px;line-height:1.5}
+.fx-chips span.fx-manual{background:#ffcf7414;color:#ffdcaa}
+.fx-activity details.fx-evidence{padding:0 12px;color:#c6d6d4;font-size:13px}
+.fx-evidence summary{padding:12px 0;color:#d9f5ef}
+.fx-evidence dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0 0 12px}
+.fx-evidence dd{text-align:right;margin:0;color:#b1e6d9}
+.fx-evidence small{font-size:12px;margin-bottom:8px}
+.fx-evidence details.fx-sensors{border:0;border-top:1px solid var(--line);border-radius:0;padding:0;margin:6px 0 0}
 .map-inspector .fx-confirm{margin:0}
 .fx-confirm>p{margin-top:0}
 .fx-volume{margin:0;font-size:13px;color:#b7d4ce}

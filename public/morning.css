@@ -24,3 +24,9 @@
 .am-bars li{display:grid;grid-template-columns:minmax(106px,1fr) 1.3fr minmax(65px,auto);align-items:center;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
 .am-bars b{text-align:right}.am-bars progress{display:block;width:100%;height:10px;accent-color:var(--green2)}
 @media(max-width:500px){.am-view .inset{padding:16px}.am-heading{font-size:12px}.am-view .panel{min-width:0}.am-view table{min-width:0}.am-view{grid-template-columns:minmax(0,1fr)}}
+
+.am-observations{font-size:.92rem;margin:14px 0}
+.am-observations>div{margin-top:12px}
+.am-observations .fx-evidence{padding:0 12px;overflow-wrap:anywhere}
+.am-observations .fx-evidence :is(summary,dd){color:inherit}
+.am-observations .fx-evidence :is(dt,dd){min-width:0}

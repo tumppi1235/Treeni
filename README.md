@@ -2,6 +2,16 @@
 
 Finnish single-owner training diary for a personal 25-week ultra programme. The browser displays today's plan, weekly goals, recorded activities, race pacing and the route in 3D. The Node API handles private data, Garmin, Intervals.icu and optional OpenAI coaching.
 
+## Garmin workout interpretation
+
+Open a saved activity and expand **Garmin** under **Vaikutus viikkoon**. The private morning view also includes the last seven days of Garmin observations. An observed pattern can contribute to weekly goals without marking the corresponding Simpanen set complete. The activity editor accepts manual corrections, including zero.
+
+A successful list sync can request summaries and original recordings for at most three eligible activities in the last 28 days, newest first. The additional requests have a shared eight-second budget. Availability, rate limits and previously processed files affect which activities get enriched. Individual failures leave the complete list usable. Garmin's corrected strength totals take priority over watch data. A recording marked as trimmed skips the original file. The cloud can supplement recent runs with streams from Intervals.icu matched by Garmin ID and date.
+
+Original FIT files are processed in memory. Persisted observations are allowlisted aggregates. Coordinates and raw sensor arrays stay out of the diary, Windows transfer and coaching payload. When coaching is enabled, new evidence can trigger reassessment. Confirmed and rejected links take priority over automatic proposals.
+
+The analysis checks recorded work and recovery laps first. Without a marked set, it looks for repeated changes relative to the athlete's own surrounding pace or power. Five-second windows help filter isolated spikes. Missing data, pauses and long gaps split the signal. Heuristics can miss mixed sets or misinterpret changes on technical trails. Hill time measures sustained uphill movement separately. Heart-rate and power zones overlap and are never summed. Tests use synthetic data and mocked providers. Run `npm test` on Node 24.
+
 ## Deploy
 
 1. In Supabase, open **Authentication → Users → Add user**. Create a confirmed user for yourself and copy the user UID. Use a unique password. Disable public signups if this project is dedicated to Treeni.
