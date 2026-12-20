@@ -833,3 +833,47 @@ test('backup does not override Garmin or manual workouts, flag skipped rows and 
  assert.deepEqual(doc.records.activities.own,manual);
  assert.equal(app.view().agent.advice,null);
 });
+
+test('strength entries are private, accept decimal commas and survive refresh and corrections',async()=>{
+ const b=backend(),{call}=b;
+ const entry={name:'Testinosto',kg:'82,25'};
+ assert.equal((await call('personalBest',entry)).status,401);
+ await call('login',login);await call('import',fixture());
+ assert.deepEqual((await call('state')).data.personalBests,[]);
+ for(const kg of ['0','-3','1,234','xx','Infinity','42 kg',true,[]]){
+  assert.equal((await call('personalBest',{...entry,kg})).status,400);
+ }
+ assert.equal((await call('personalBest',{...entry,date:'2021-02-29'})).status,400);
+ assert.equal((await call('personalBest',{...entry,date:'2999-01-01'})).status,400);
+ const saved=await call('personalBest',entry);
+ assert.equal(saved.status,200);
+ const previous=saved.data.personalBests[0];
+ assert.equal(previous.kg,82.25);assert.equal(previous.date,'');
+ assert.equal((await call('personalBest',{name:' testinosto ',kg:82.25})).status,400);
+ await call('personalBest',{...entry,kg:90,date:'2021-12-01'});
+ await call('refresh',{});
+ const {personalBests,activities}= (await call('state')).data;
+ assert.equal(personalBests.length,2);
+ assert.equal(activities.length,0);
+ assert.ok(!JSON.stringify((await call('daily')).data).includes(entry.name));
+ const edit={...entry,id:previous.id,previous,kg:83};
+ assert.equal((await call('personalBest',edit)).status,200);
+ assert.equal((await call('personalBest',edit)).status,400);
+ assert.equal((await call('personalBest',{id:previous.id,previous:{...previous,kg:83},remove:true})).data.personalBests.length,1);
+ assert.equal((await call('state')).data.personalBests[0].kg,90);
+ assert.equal(privateImport(b.row.document).records.personalBests[0].kg,90);
+});
+test('records page shows the top lift per exercise, escapes labels and uses only runs for running records',async()=>{
+ const {call}=backend();await call('login',login);await call('import',fixture());
+ await call('personalBest',{name:'Testiliike <b>',kg:'42,5'});
+ await call('personalBest',{name:'testiliike <b>',kg:'39'});
+ const data=(await call('state')).data;
+ data.activities=[{id:'a',sport:'running',km:12,minutes:60,up:89,date:data.today},{id:'b',sport:'cycling',km:78,minutes:120,up:300,date:data.today}];
+ const bundle=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const context=vm.createContext({document:{getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},location:{search:'?ennatykset=1'},fetch:async()=>Response.json(data),setInterval(){},setTimeout(){}});
+ vm.runInContext(bundle,context);await new Promise(r=>setImmediate(r));
+ const html=element('view').innerHTML;
+ assert.match(html,/Omat ennätykset/);assert.match(html,/42,5 /);assert.match(html,/Testiliike &lt;b&gt;/);
+ assert.equal(html.match(/class="pb-lift"/g)?.length,1);assert.match(html,/12 km/);assert.doesNotMatch(html,/78 km/);
+});

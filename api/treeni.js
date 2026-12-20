@@ -8,6 +8,7 @@ import {activityCheck,readActivities,readElevationProfile,ElevationProfileError}
 const readOnly=new Set(['state','brief','cron','daily','calendarCheck']);
 readOnly.add('activityCheck');
 const writes=new Set(['login','logout','import','refresh','sync','analysis','chat','clearChat','effects','trainer','reassess','decide','part','clubChoice','activity','start','approve','sendOne','sendAll','sendChanged','latestAnalysis','exportProgram','race','ai','withdraw']);
+writes.add('personalBest');
 writes.add('subscribe');
 writes.add('unsubscribe');
 writes.add('garminOnly');
