@@ -876,4 +876,25 @@ test('records page shows the top lift per exercise, escapes labels and uses only
  const html=element('view').innerHTML;
  assert.match(html,/Omat ennätykset/);assert.match(html,/42,5 /);assert.match(html,/Testiliike &lt;b&gt;/);
  assert.equal(html.match(/class="pb-lift"/g)?.length,1);assert.match(html,/12 km/);assert.doesNotMatch(html,/78 km/);
+ assert.match(html,/Viikon kokonaistreeniaika/);
+ assert.match(html,/Kuluva viikko · ennätys.*2 treeniä.*<b>3 h<\/b>/);
+ assert.equal(html.match(/data-action="weekly:/g)?.length,1);
+ assert.ok(html.includes('data-action="weekly:'+mondayOf(data.today)+'"'));
+});
+test('weekly records add all logged sports across New Year and start a new week on Monday',()=>{
+ const src=readFileSync(new URL('../lib/bests-view.js',import.meta.url),'utf8');
+ const times=vm.runInNewContext(src+'\nloggedWeekTimes',{mondayOf});
+ const today='2026-01-05';
+ const entries=[
+  {date:today,minutes:120},{date:'2026-01-04',sport:'running',minutes:60.25},
+  {date:'2025-12-29',sport:'strength',minutes:40.25},{date:'2026-01-04',sport:'skiing',minutes:20},
+  {date:'2026-01-06',minutes:999},{date:today,minutes:-20},{date:today,minutes:Infinity}
+ ];
+ const {best,current}=times(entries,today);
+ assert.deepEqual({...best},{from:'2025-12-29',minutes:120.5,count:3});
+ assert.deepEqual({...current},{from:today,minutes:120,count:1});
+ const tie=times([...entries,{date:today,minutes:0.5}].reverse(),today);
+ assert.equal(tie.best,tie.current);
+ assert.equal(times([],today).best,null);
+ assert.equal(times([],today).current.minutes,0);
 });
