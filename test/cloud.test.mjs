@@ -898,3 +898,25 @@ test('weekly records add all logged sports across New Year and start a new week 
  assert.equal(times([],today).best,null);
  assert.equal(times([],today).current.minutes,0);
 });
+
+test('reviewing the diary does not refresh, and only saves of effects and activity defer coaching',async()=>{
+ const b=backend();
+ await b.call('login',login);await b.call('import',fixture());
+ const data=(await b.call('state')).data;
+ data.agent.enabled=true;
+ const el={},element=id=>el[id]??={innerHTML:'',textContent:'',open:false};
+ const sent=[];
+ const context=vm.createContext({document:{getElementById:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},
+  location:{search:'?review=1'},setInterval(){},setTimeout(){},
+  fetch:async(url,init)=>{
+   sent.push([url,init.body?JSON.parse(init.body).deferCoach:null]);
+   return Response.json(data);
+  }});
+ const bundle=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ vm.runInContext(bundle.replace('(() => {','').replace(/\}\)\(\);\s*$/,''),context);
+ await new Promise(r=>setImmediate(r));
+ assert.match(element('view').innerHTML,/Tarkistustila/);
+ assert.deepEqual(sent,[['/api/treeni?op=state',null]]);
+ for(const op of ['effects','activity','part'])await vm.runInContext("api('"+op+"',{})",context);
+ assert.deepEqual(sent.slice(1).map(pair=>pair[1]),[true,true,undefined]);
+});

@@ -34,7 +34,10 @@ test('one continuous Garmin run separates an easy start, drills, main effort and
  assert.doesNotMatch(JSON.stringify(g),/\[0,1,2|velocity_smooth|moving|heartrate/);
  const simple=analyzeStreams(club(false),{...run,zones:[50,350,55,120,0]});
  assert.equal(simple.phases.drillSeconds,200);
- assert.ok(!simple.phases.verticalBursts&&simple.phases.workLowSeconds==null&&simple.phases.workHighSeconds==null);
+ // Incomplete provider zone totals do not invalidate the actual HR samples.
+ assert.ok(!simple.phases.verticalBursts);
+ assert.deepEqual([simple.phases.workLowSeconds,simple.phases.workHighSeconds],[0,2500]);
+ assert.deepEqual(simple.hrTime,{limit:160,seconds:3160,pkSeconds:660});
 });
 
 test('no drill claim from HR, fast strides, run-walk, timer pauses or a partial stream',()=>{
@@ -82,32 +85,33 @@ test('phases and owner corrections use allowlists and current analyses can revok
 
 test('old Intervals.icu samples get one bounded refresh, with no second activity or raw stream stored',async()=>{
  const data=club(false),date='2026-12-17',a={...run,id:'g123',date,source:'Garmin',up:0,
-  garmin:{samples:{coverage:94,channels:['speed','hr'],via:'Intervals.icu'}}};
+  garmin:{samples:{coverage:94,channels:['speed','hr'],via:'Intervals.icu',version:2}}};
  const rows=[{source:'GARMIN',id:'i123',external_id:'123',start_date_local:date+'T12:00:00',stream_types:Object.keys(data)}];
  let calls=0;
  const network=async()=>{calls++;return Response.json(Object.entries(data).map(([type,data])=>({type,data})))};
  for(let i=0;i<2;i++)await fillHillProfiles({[a.id]:a},rows,'fake',date,network,{});
  assert.equal(calls,1);
  assert.equal(a.garmin.phases.drillSeconds,200);
+ assert.equal(a.garmin.hrTime.pkSeconds,660);
  assert.equal(a.garmin.samples.via,'Intervals.icu');
  assert.doesNotMatch(JSON.stringify(a),/\[0,1,2|velocity_smooth|heartrate/);
 });
 
-test('only old successful run files get a one-time cache refresh, preserving failures and trimmed files',async()=>{
+test('old runs and other HR recordings get one refresh, preserving failures and trimmed files',async()=>{
  const future=Date.now()+86400000,stamp=type=>createHash('sha256')
   .update(JSON.stringify(['2026-12-17T10:00:00',type,3600,10000,1,null])).digest('base64url');
  const entries={},incoming={},rows=new Map(),calls=[];
- for(const [index,sport] of ['running','running','running','cycling'].entries()){
+ for(const [index,sport] of ['running','running','running','cycling','cycling'].entries()){
   const id='g'+(index+1);
-  entries[id]={stamp:stamp(sport),summary:future,fit:index===1?Date.now()+3600000:future,trimmed:index===2};
-  incoming[id]={time:'2026-12-17T10:00:00',sport};
+  entries[id]={stamp:stamp(sport),summary:future,fit:index===1?Date.now()+3600000:future,trimmed:index===2,phases:2};
+  incoming[id]={time:'2026-12-17T10:00:00',sport,hr:index===4?155:0};
   rows.set(id,{activityId:index+1,duration:3600,distance:10000,lapCount:1});
  }
  const store=new Map([['garminDetailCache',entries]]);
  store.put=store.set;
  const read=async path=>{calls.push(path);return new Response(null,{status:404})};
  for(let i=0;i<2;i++)await fillRecordings(incoming,rows,store,read);
- assert.deepEqual(calls,['/download-service/files/activity/1']);
+ assert.deepEqual(calls,['/download-service/files/activity/1','/download-service/files/activity/5']);
 });
 
 test('continuous Intervals recording can include standing drills outside moving time',async()=>{

@@ -1075,6 +1075,10 @@ dialog::backdrop{background:#02070bc9;backdrop-filter:blur(9px)}
 .fx-phases small{font-size:12px;margin-top:3px}
 .fx-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;row-gap:6px}
 .fx-fields label,.fx-fields input,.fx-fields select{min-width:0}
+.fx-edit [hidden]{display:none}
+.fx-edit>label:first-child{margin-bottom:6px}
+.fx-edit #fx-purpose-note{color:var(--green);margin-bottom:12px}
+.fx-edit .fx-fields+small{margin-top:12px}
 @media(max-width:425px){.fx-fields{grid-template-columns:1fr}}
 .fx-activity details.fx-evidence{padding:0 12px;color:#c6d6d4;font-size:13px}
 .fx-evidence summary{padding:12px 0;color:#d9f5ef}

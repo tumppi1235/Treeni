@@ -59,6 +59,18 @@ test('list timing and lap count stay separate from inference and steps/min are n
  assert.deepEqual(invalid.all.g1.garmin,{movingSeconds:1200});
 });
 
+test('HR-only fallback fills PK time without replacing earlier evidence or counting it twice',async()=>{
+ const f=fixture([{...row(),type:'Ride',average_heartrate:156}]);
+ const a=f.all.g1;
+ a.garmin.samples={coverage:98,channels:['speed','power'],version:2};
+ await f.fill();
+ await f.fill();
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].url.searchParams.get('types'),'time,moving,heartrate');
+ assert.deepEqual(a.garmin.hrTime,{seconds:1200,pkSeconds:1020,limit:160});
+ assert.deepEqual(a.garmin.samples.channels,['speed','power']);
+});
+
 test('faster downhill sections alone do not count as speed work',async()=>{
  const channels=['time','distance','altitude','velocity_smooth'];
  const data=(await recorded().json()).filter(t=>channels.includes(t.type));
